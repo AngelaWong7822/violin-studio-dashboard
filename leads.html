@@ -40,6 +40,13 @@
   .slot-grid .slot-btn { height: 24px; min-width: 0; padding: 0; font-size: 12px; line-height: 1; font-weight: 700; border: 1.5px dashed #fdba74; border-radius: 8px; background: #fff; color: #9a3412; cursor: pointer; }
   .slot-grid .slot-btn[aria-pressed="true"] { background: #fed7aa; border: 1.5px solid #fb923c; }
   .slot-grid .slot-btn:disabled { cursor: default; opacity: .55; }
+  .feedback-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; }
+  .feedback-btn { font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1.5px dashed #fdba74; background: #fff; color: #9a3412; cursor: pointer; }
+  .feedback-btn:hover:not(:disabled) { background: #ffedd5; }
+  .feedback-btn:disabled { cursor: default; opacity: .55; }
+  .feedback-status { color: #166534; font-weight: 600; }
+  .feedback-status.error { color: #b91c1c; }
+  .feedback-status button { border: none; background: none; padding: 0 3px; font-size: 11px; color: #9a3412; text-decoration: underline; cursor: pointer; }
   .old-pref { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; font-size: 11px; color: #a1a1aa; word-break: break-word; }
   .old-pref button { border: none; background: none; padding: 0 3px; font-size: 11px; color: #a1a1aa; cursor: pointer; }
   .old-pref button:hover { color: #b91c1c; }
@@ -449,6 +456,20 @@
   function autoGrowTextarea(el) {
     el.style.height = "auto";
     el.style.height = el.scrollHeight + "px";
+  }
+
+  // Screenshots are shrunk before upload: a phone screenshot is several MB,
+  // far more than reading chat text needs, and the request has a size limit.
+  async function shrinkImage(file, maxSide = 1600) {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    return { data: dataUrl.slice(dataUrl.indexOf(",") + 1), mime: "image/jpeg" };
   }
 
   const SCHOOL_SESSIONS = ["am", "pm", "full_day"];
@@ -931,6 +952,79 @@
         card.appendChild(notesInput);
         requestAnimationFrame(() => requestAnimationFrame(() => autoGrowTextarea(notesInput)));
 
+        // Teacher feedback screenshots (WhatsApp): the image is read by AI and
+        // the result is added to the notes above, with a one-tap undo.
+        const feedbackRow = document.createElement("div");
+        feedbackRow.className = "feedback-row";
+        const feedbackBtn = document.createElement("button");
+        feedbackBtn.type = "button";
+        feedbackBtn.className = "feedback-btn";
+        feedbackBtn.textContent = t("lead.feedback_btn");
+        const feedbackFile = document.createElement("input");
+        feedbackFile.type = "file";
+        feedbackFile.accept = "image/*";
+        feedbackFile.multiple = true;
+        feedbackFile.hidden = true;
+        const feedbackStatus = document.createElement("span");
+        feedbackStatus.className = "feedback-status";
+        feedbackStatus.setAttribute("role", "status");
+        feedbackRow.append(feedbackBtn, feedbackFile, feedbackStatus);
+        card.appendChild(feedbackRow);
+
+        const setFeedbackStatus = (text, isError = false) => {
+          feedbackStatus.className = "feedback-status" + (isError ? " error" : "");
+          feedbackStatus.textContent = text;
+        };
+        async function addFeedbackFromImages(files) {
+          const images = [...files].filter(f => f.type.startsWith("image/")).slice(0, 4);
+          if (!images.length) return;
+          feedbackBtn.disabled = true;
+          setFeedbackStatus(t("lead.feedback_reading"));
+          try {
+            const payload = await Promise.all(images.map(f => shrinkImage(f)));
+            const { data, error } = await supabaseClient.functions.invoke("summarize-feedback", {
+              body: { images: payload, child_name: c?.name ?? "" },
+            });
+            if (error || !data) throw new Error(error?.message ?? "no answer");
+            if (!data.is_feedback) { setFeedbackStatus(t("lead.feedback_not_feedback"), true); return; }
+            const now = new Date();
+            const entry = tf("lead.feedback_heading", { date: `${now.getMonth() + 1}/${now.getDate()}` }) + "\n" + data.remark;
+            const before = notesInput.value;
+            const after = before.trim() ? before.replace(/\s+$/, "") + "\n\n" + entry : entry;
+            const save = async (value) => {
+              notesInput.value = value;
+              autoGrowTextarea(notesInput);
+              const { error: saveError } = await supabaseClient.from("contacts").update({ notes: value || null }).eq("id", lead.contact_id);
+              if (saveError) showToast("Update failed: " + saveError.message, "error");
+              return !saveError;
+            };
+            if (!(await save(after))) { setFeedbackStatus(t("lead.feedback_failed"), true); return; }
+            feedbackStatus.className = "feedback-status";
+            feedbackStatus.textContent = t("lead.feedback_done") + " ";
+            const undo = document.createElement("button");
+            undo.type = "button";
+            undo.textContent = t("lead.feedback_undo");
+            undo.addEventListener("click", async () => {
+              if (await save(before)) setFeedbackStatus("");
+            });
+            feedbackStatus.appendChild(undo);
+          } catch (e) {
+            console.error(e);
+            setFeedbackStatus(t("lead.feedback_failed"), true);
+          } finally {
+            feedbackBtn.disabled = fieldsLocked();
+            feedbackFile.value = "";
+          }
+        }
+        feedbackBtn.addEventListener("click", () => feedbackFile.click());
+        feedbackFile.addEventListener("change", () => addFeedbackFromImages(feedbackFile.files));
+        notesInput.addEventListener("paste", (e) => {
+          const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith("image/"));
+          if (!files.length || notesInput.readOnly) return;
+          e.preventDefault();
+          addFeedbackFromImages(files);
+        });
+
         let lostReasonInput = null;
         if (status === "lost") {
           lostReasonInput = document.createElement("input");
@@ -993,6 +1087,7 @@
           schoolSelect.disabled = isLocked;
           if (oldPrefClearBtn) oldPrefClearBtn.style.display = isLocked ? "none" : "";
           notesInput.readOnly = isLocked;
+          feedbackBtn.disabled = isLocked;
           if (lostReasonInput) lostReasonInput.readOnly = isLocked;
           slotGrid.querySelectorAll(".slot-btn").forEach(btn => { btn.disabled = isLocked; });
           if (lockBtn) {
