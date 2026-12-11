@@ -50,7 +50,7 @@
     if (lesson.status !== "leave") return "";
     if (lesson.make_up_status === "pending") return `（請假，今期扣 $${Math.round(perLesson)}）`;
     if (lesson.make_up_status === "deferred_to_next_package") return "（已記錄請假，下期扣數）";
-    if (lesson.make_up_status === "combined_with_private" && lesson.make_up_remark) return "（已記錄請假，轉私人堂補）";
+    if (lesson.make_up_status === "combined_with_private" && (lesson.make_up_remark || lesson.combined_into_attendance_id)) return "（已記錄請假，轉私人堂補）";
     const target = lesson.make_up_status === "made_up" ? madeUpDate(lesson) : null;
     if (target) return `（已記錄請假，${shortDate(new Date(target))}補堂）`;
     return "（已記錄請假，保留補課 Quota）";
@@ -61,7 +61,7 @@
   const isUnusedLeave = (l) => l.status === "leave" && (
     !l.make_up_status || l.make_up_status === "unprocessed"
     || (l.make_up_status === "made_up" && !l.made_up_appointment_id)
-    || (l.make_up_status === "combined_with_private" && !l.make_up_remark));
+    || (l.make_up_status === "combined_with_private" && !l.make_up_remark && !l.combined_into_attendance_id));
 
   function greetingName(name, parent) {
     const base = String(name ?? "").replace(/\s*(媽媽|媽咪|爸爸)\s*$/, "").trim();

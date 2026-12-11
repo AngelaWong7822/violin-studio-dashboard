@@ -241,6 +241,24 @@
     .cute-payments .owe-tag, .cute-payments .settled-tag { margin-left: 0; white-space: nowrap; }
     .cute-payments .notes-progress { display: none; }
   }
+  /* Leave requests are grouped under each student's name, collapsed until opened */
+  .makeup-group { margin-bottom: 8px; }
+  .mk-group-head { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 8px 14px; background: #fff; border: 1px solid #fed7aa; border-radius: 16px; box-shadow: 0 1px 4px rgba(194, 65, 12, .10); font: inherit; font-size: 14px; font-weight: 700; color: #7c2d12; cursor: pointer; text-align: left; }
+  .mk-group-head:hover { border-color: #fb923c; }
+  .makeup-group.is-withdrawn .mk-group-head { background: #f4f4f5; border-color: #e4e4e7; box-shadow: none; color: #a1a1aa; }
+  .makeup-group.is-withdrawn .mk-group-count { color: #a1a1aa; background: #f4f4f5; border-color: #d4d4d8; }
+  .mk-group-head .expand-arrow { width: 12px; font-size: 11px; }
+  .mk-group-count { font-size: 12px; font-weight: 700; color: #c2410c; background: #ffedd5; border: 1px solid #fdba74; border-radius: 999px; padding: 0 9px; }
+  .mk-group-body { margin: 6px 0 0 14px; }
+  .mk-group-body[hidden] { display: none; }
+  /* Make-up counters under each student's name in the attendance grid */
+  .mk-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 3px; }
+  .mk-badges:empty { display: none; }
+  .mk-badge { font-size: 10px; font-weight: 700; line-height: 1.5; padding: 0 7px; border-radius: 999px; border: 1px solid; white-space: nowrap; background: #fff; font-family: inherit; }
+  .mk-open { color: #b45309; border-color: #f59e0b; }
+  button.mk-open { cursor: pointer; }
+  button.mk-open:hover { background: #fef3c7; }
+  .mk-private { color: #6d28d9; border-color: #a78bfa; cursor: help; }
   .renew-msg-btn, .renewal-row .r-msg { font-size: 12px; font-weight: 700; padding: 2px 11px; border-radius: 999px; border: 1.5px solid #fb923c; background: #fff; color: #c2410c; cursor: pointer; }
   .renew-msg-btn:hover, .renewal-row .r-msg:hover { background: #ffedd5; }
   .renewal-row .r-msg { margin-left: auto; }
@@ -309,6 +327,11 @@
   #grid-section h1::before { content: "🧡 "; }
   #makeup-list .makeup-row { background: #fff; border: 1px solid #fed7aa; border-radius: 16px; padding: 8px 14px; margin-bottom: 8px; box-shadow: 0 1px 4px rgba(194, 65, 12, .10); }
   .makeup-row select { border-radius: 999px; border-color: #fdba74; }
+  #makeup-list .makeup-row.is-processed { background: #f4f4f5; border-color: #e4e4e7; box-shadow: none; opacity: .6; }
+  .mk-attended { font-size: 13px; color: #1e6b34; font-weight: 600; }
+  .mk-done { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #1e6b34; font-weight: 600; cursor: pointer; }
+  .mk-done input { width: 16px; height: 16px; accent-color: #16a34a; cursor: pointer; }
+  #makeup-list .makeup-row.is-processed:hover, #makeup-list .makeup-row.is-processed:focus-within { opacity: 1; }
   .makeup-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #f0f0f1; font-size: 13px; }
   .makeup-row select { font-size: 13px; padding: 4px 6px; }
   #grid-table.hide-withdrawn .withdrawn-col { display: none; }
@@ -1275,12 +1298,29 @@
         .order("scheduled_start", { ascending: true }),
       fetchAllRows(() => supabaseClient
         .from("attendance")
-        .select("id, appointment_id, student_id, status, make_up_status, made_up_appointment_id, make_up_remark, make_up_date, make_up_time, make_up_extra_fee, deferred_credit_used_in_package_id, deferred_credit_amount, homework_submitted, students(name, contacts(name)), appointments!attendance_appointment_id_fkey!inner(class_id)")
+        // "*" rather than a column list: a column a pending migration hasn't
+        // added yet (e.g. make_up_done) is then just absent, not a load error.
+        .select("*, students(name, contacts(name)), appointments!attendance_appointment_id_fkey!inner(class_id)")
         .eq("appointments.class_id", classId)
         .order("id")),
       supabaseClient.from("packages").select("student_id, status").eq("class_id", classId),
       getAllGroupAppointments(),
     ]);
+
+    // A 補堂日子 leave only counts as done once that make-up lesson (in the
+    // other class) has passed and has the student ticked ✓ there.
+    const madeUpTargets = attendanceRows.filter(r => r.status === "leave" && r.make_up_status === "made_up" && r.made_up_appointment_id);
+    if (madeUpTargets.length) {
+      const { data: targetAtt } = await supabaseClient.from("attendance")
+        .select("appointment_id, student_id, status")
+        .in("appointment_id", [...new Set(madeUpTargets.map(r => r.made_up_appointment_id))]);
+      const now = Date.now();
+      madeUpTargets.forEach(r => {
+        const target = allGroupAppts.find(a => a.id === r.made_up_appointment_id);
+        r.madeUpAttended = !!(target && new Date(target.scheduled_start).getTime() <= now
+          && (targetAtt ?? []).some(x => x.appointment_id === r.made_up_appointment_id && x.student_id === r.student_id && x.status === "attended"));
+      });
+    }
 
     // Self-heal: any leave already marked "deferred to next package" that
     // never actually got linked to a package (e.g. set before this credit
@@ -1310,7 +1350,7 @@
     if (mySeq !== gridLoadSeq) return; // a newer reload has since started — don't clobber it with stale data
 
     renderGrid(classId, appts ?? [], roster, withdrawnRoster, visitorRoster, attendanceRows, allGroupAppts);
-    renderMakeupList(attendanceRows, appts ?? [], allGroupAppts, classId);
+    renderMakeupList(attendanceRows, appts ?? [], allGroupAppts, classId, new Set(withdrawnRoster.map(([id]) => id)));
     gridWrap.scrollLeft = savedScrollLeft;
   }
 
@@ -1320,7 +1360,7 @@
   function attToggleClass(row) {
     if (row?.status !== "leave") return `att-${row?.status || "unset"}`;
     const resolved = (row.make_up_status === "made_up" && row.made_up_appointment_id)
-      || (row.make_up_status === "combined_with_private" && row.make_up_remark);
+      || (row.make_up_status === "combined_with_private" && (row.make_up_remark || row.combined_into_attendance_id));
     return resolved ? "att-leave-madeup" : "att-leave";
   }
 
@@ -1341,7 +1381,7 @@
     return parts.length ? `, ${parts.join(", ")}` : "";
   }
 
-  function makeupNoteHtml(row, allGroupAppts) {
+  function makeupNoteHtml(row, allGroupAppts, link = {}) {
     if (!row || row.status !== "leave") return "";
     if (row.make_up_status === "made_up" && row.made_up_appointment_id) {
       const target = allGroupAppts.find(a => a.id === row.made_up_appointment_id);
@@ -1356,8 +1396,12 @@
     if (row.make_up_status === "pending") {
       return `<div style="font-size:10px; color:#b91c1c; white-space:normal;">${t("makeup.pending")}</div>`;
     }
+    if (row.make_up_status === "combined_with_private" && row.combined_into_attendance_id) {
+      return `<div style="font-size:10px; color:#1e6b34; white-space:normal;">${tf("makeup.cell_linked", { date: link.into ?? "?" })}</div>`;
+    }
     if (row.make_up_status === "combined_with_private" && row.make_up_remark) {
-      return `<div style="font-size:10px; color:#1e6b34; white-space:normal;">${esc(row.make_up_remark)}${combinedExtraSuffix(row)}</div>`;
+      const withNote = link.with?.length ? " " + tf("makeup.cell_with", { dates: link.with.join(", ") }) : "";
+      return `<div style="font-size:10px; color:#1e6b34; white-space:normal;">${esc(row.make_up_remark)}${combinedExtraSuffix(row)}${withNote}</div>`;
     }
     return `<div style="font-size:10px; color:#b91c1c; font-weight:600; white-space:normal;">${t("makeup.unprocessed")}</div>`;
   }
@@ -1403,9 +1447,36 @@
       if (isVisitor) return ` class="visitor-col${visitorsWithUpcoming.has(studentId) ? " visitor-has-upcoming" : ""}"`;
       return "";
     }
+    // Per student: leaves still holding a make-up quota, and 1:1 make-ups
+    // (leave handled as a private lesson) not yet taken - no date filled in,
+    // or a date still to come. Counted over every term of this class.
+    const todayKey = `${startOfToday.getFullYear()}-${String(startOfToday.getMonth() + 1).padStart(2, "0")}-${String(startOfToday.getDate()).padStart(2, "0")}`;
+    const leaveDateLabel = (row) => {
+      const appt = appts.find(a => a.id === row.appointment_id);
+      return appt ? new Date(appt.scheduled_start).toLocaleDateString(localeForDates(), { month: "numeric", day: "numeric" }) : "?";
+    };
+    // For the cell note: which leave this one was folded into, or which
+    // leaves were folded into this one.
+    function cellLink(row) {
+      const into = row.combined_into_attendance_id ? attendanceRows.find(r => r.id === row.combined_into_attendance_id) : null;
+      return {
+        into: into ? leaveDateLabel(into) : null,
+        with: attendanceRows.filter(r => r.combined_into_attendance_id && r.combined_into_attendance_id === row.id).map(leaveDateLabel),
+      };
+    }
+    function makeupBadgesHtml(studentId) {
+      const leaves = attendanceRows.filter(r => r.student_id === studentId && r.status === "leave" && appts.some(a => a.id === r.appointment_id));
+      const open = leaves.filter(r => !r.make_up_status || r.make_up_status === "unprocessed"
+        || (r.make_up_status === "made_up" && !r.made_up_appointment_id));
+      const oneToOne = leaves.filter(r => r.make_up_status === "combined_with_private" && !r.combined_into_attendance_id && !r.make_up_done);
+      const list = (rows) => rows.map(leaveDateLabel).join(", ");
+      return (open.length ? `<button type="button" class="mk-badge mk-open" data-goto-makeups="${studentId}" title="${escapeAttr(tf("attendance.mk_open_title", { dates: list(open) }))}">${tf("attendance.mk_open", { n: open.length })}</button>` : "")
+        + (oneToOne.length ? `<span class="mk-badge mk-private" title="${escapeAttr(tf("attendance.mk_private_title", { dates: list(oneToOne) }))}">${tf("attendance.mk_private", { n: oneToOne.length })}</span>` : "");
+    }
     const headRow = `<tr><th class="date-col" data-i18n="attendance.grid_col_date">Date</th>${columns.map(c => {
       const badge = c.isWithdrawn ? t("attendance.withdrawn_student") : c.isVisitor ? t("attendance.makeup_visitor") : "";
-      return `<th${colClass(c.isWithdrawn, c.isVisitor, c.studentId)}>${esc(c.name)}${badge ? ` <span class="visitor-badge">(${badge})</span>` : ""}</th>`;
+      const counters = c.isVisitor ? "" : makeupBadgesHtml(c.studentId);
+      return `<th${colClass(c.isWithdrawn, c.isVisitor, c.studentId)}>${esc(c.name)}${badge ? ` <span class="visitor-badge">(${badge})</span>` : ""}<div class="mk-badges">${counters}</div></th>`;
     }).join("")}</tr>`;
 
     // Shared by the per-date cells and the divider row's per-student "mark
@@ -1447,7 +1518,7 @@
               <button type="button" class="hw-toggle ${row?.homework_submitted ? "hw-done" : ""}" data-hw-appt-id="${a.id}" data-hw-student-id="${studentId}" data-hw-attendance-id="${row?.id ?? ""}" data-hw-value="${row?.homework_submitted ? "1" : "0"}" title="${t("attendance.homework_title")}">📝</button>
               ${isVisitor && row ? `<button type="button" class="icon-delete-btn" data-visitor-delete="${row.id}" title="${t("student.delete")}" aria-label="${t("student.delete")}">🗑️</button>` : ""}
             </div>
-            ${makeupNoteHtml(row, allGroupAppts)}
+            ${makeupNoteHtml(row, allGroupAppts, cellLink(row))}
           </td>`;
       }).join("");
       const isNextUpcoming = nextUpcomingAppt && a.id === nextUpcomingAppt.id;
@@ -1482,6 +1553,13 @@
 
     table.innerHTML = headRow + bodyRows;
     applyI18n();
+    table.querySelectorAll("[data-goto-makeups]").forEach(btn => btn.addEventListener("click", () => {
+      // Open that student's group so the leaves are right there.
+      const group = document.querySelector(`#makeup-list .makeup-group[data-student-id="${btn.dataset.gotoMakeups}"]`);
+      if (group && group.querySelector(".mk-group-body").hidden) group.querySelector(".mk-group-head").click();
+      document.getElementById("makeup-list").previousElementSibling.previousElementSibling
+        .scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
 
     // Re-draws the grid from data already sitting in memory — no DB reads,
     // so it's essentially instant. Used after any change that only touches
@@ -1491,7 +1569,7 @@
       const gridWrap = document.getElementById("grid-wrap");
       const savedScrollLeft = gridWrap.scrollLeft;
       renderGrid(classId, appts, roster, withdrawnRoster, visitorRoster, attendanceRows, allGroupAppts);
-      renderMakeupList(attendanceRows, appts, allGroupAppts, classId);
+      renderMakeupList(attendanceRows, appts, allGroupAppts, classId, new Set(withdrawnRoster.map(([id]) => id)));
       gridWrap.scrollLeft = savedScrollLeft;
     }
 
@@ -1517,6 +1595,8 @@
         const previousMakeUpRemark = row ? row.make_up_remark : null;
         const previousDeferredLink = row ? row.deferred_credit_used_in_package_id : null;
         const previousDeferredAmount = row ? row.deferred_credit_amount : null;
+        const previousCombinedInto = row ? row.combined_into_attendance_id ?? null : null;
+        const hadPartners = !!attendanceId && attendanceRows.some(r => r.combined_into_attendance_id === attendanceId);
         // make_up_status/made_up_appointment_id/deferred_credit_used_in_package_id
         // only ever mean something while status is "leave" — cycling INTO
         // leave starts make_up_status fresh as "unprocessed" (no decision
@@ -1536,6 +1616,7 @@
             row.deferred_credit_used_in_package_id = null;
             row.deferred_credit_amount = null;
           } else if (leavingLeave) {
+            row.combined_into_attendance_id = null;
             row.make_up_status = "not_needed";
             row.made_up_appointment_id = null;
             row.make_up_remark = null;
@@ -1560,6 +1641,7 @@
             updatePayload.deferred_credit_used_in_package_id = null;
             updatePayload.deferred_credit_amount = null;
           } else if (leavingLeave) {
+            if (previousCombinedInto) updatePayload.combined_into_attendance_id = null;
             updatePayload.make_up_status = "not_needed";
             updatePayload.made_up_appointment_id = null;
             updatePayload.make_up_remark = null;
@@ -1567,6 +1649,10 @@
             updatePayload.deferred_credit_amount = null;
           }
           ({ error } = await supabaseClient.from("attendance").update(updatePayload).eq("id", attendanceId));
+          if (!error && leavingLeave && hadPartners) {
+            ({ error } = await supabaseClient.from("attendance").update({ make_up_status: "unprocessed", combined_into_attendance_id: null }).eq("combined_into_attendance_id", attendanceId));
+            if (!error) attendanceRows.filter(r => r.combined_into_attendance_id === attendanceId).forEach(r => { r.combined_into_attendance_id = null; r.make_up_status = "unprocessed"; });
+          }
         } else {
           const { data, error: insertError } = await supabaseClient
             .from("attendance").insert({ appointment_id: apptId, student_id: studentId, status, marked_at: now }).select().single();
@@ -1587,6 +1673,7 @@
               row.make_up_remark = previousMakeUpRemark;
               row.deferred_credit_used_in_package_id = previousDeferredLink;
               row.deferred_credit_amount = previousDeferredAmount;
+              row.combined_into_attendance_id = previousCombinedInto;
             }
           }
           showToast("Update failed: " + error.message, "error");
@@ -1696,13 +1783,15 @@
     if (allGroupAppointmentsCache) return allGroupAppointmentsCache;
     // Only from currently-active classes — a cancelled/old class's leftover
     // appointments shouldn't clutter the make-up target list.
-    const { data } = await supabaseClient
+    // fetchAllRows: a single request is capped at 1000 rows, which cut the
+    // make-up target list off part-way (Angela: "想要多D日子").
+    allGroupAppointmentsCache = await fetchAllRows(() => supabaseClient
       .from("appointments")
       .select("id, scheduled_start, status, class_id, classes!inner(active, name)")
       .eq("type", "group_class")
       .eq("classes.active", true)
-      .order("scheduled_start", { ascending: true });
-    allGroupAppointmentsCache = data ?? [];
+      .order("scheduled_start", { ascending: true })
+      .order("id", { ascending: true }));
     return allGroupAppointmentsCache;
   }
 
@@ -1711,7 +1800,41 @@
   // upcoming lessons. So exclude every appointment from the same class,
   // not just the one specific date that was missed. Also only offer sessions
   // on/after the missed date — you can't make up a lesson you haven't missed yet.
-  function renderMakeupList(attendanceRows, appts, allGroupAppts, currentClassId) {
+  // Students whose leave group is open; kept across redraws so editing a
+  // row doesn't fold the group back up under her.
+  const expandedMakeupStudents = new Set();
+  // Student-group open/close in the 請假待處理 list. Bound once on the list
+  // container (not per render) and keyed by student id, because the list is
+  // often re-rendered mid-click (e.g. leaving a remark box saves + reloads):
+  // the button pressed is then gone by mouse-up and the click would be lost.
+  // A double-click counts once, so it doesn't open-then-close.
+  function toggleMakeupGroup(studentId) {
+    const group = document.querySelector(`#makeup-list .makeup-group[data-student-id="${studentId}"]`);
+    if (!group) return;
+    const body = group.querySelector(".mk-group-body");
+    const open = body.hidden;
+    body.hidden = !open;
+    const head = group.querySelector(".mk-group-head");
+    head.setAttribute("aria-expanded", String(open));
+    head.querySelector(".expand-arrow").classList.toggle("open", open);
+    if (open) expandedMakeupStudents.add(studentId); else expandedMakeupStudents.delete(studentId);
+  }
+  (() => {
+    const list = document.getElementById("makeup-list");
+    let pressedStudentId = null;
+    list.addEventListener("pointerdown", (e) => {
+      pressedStudentId = e.target.closest(".mk-group-head")?.closest(".makeup-group")?.dataset.studentId ?? null;
+    });
+    list.addEventListener("click", (e) => {
+      if (e.detail > 1) return;
+      const head = e.target.closest(".mk-group-head");
+      const studentId = head ? head.closest(".makeup-group").dataset.studentId : pressedStudentId;
+      pressedStudentId = null;
+      if (studentId) toggleMakeupGroup(studentId);
+    });
+  })();
+
+  function renderMakeupList(attendanceRows, appts, allGroupAppts, currentClassId, withdrawnIds = new Set()) {
     const container = document.getElementById("makeup-list");
     // A leave still "needs a decision" if it's unprocessed, OR it was set to
     // "made_up" but doesn't have an actual make-up date picked yet — that
@@ -1721,23 +1844,49 @@
     // resolved (今期扣/下期扣, or 補堂 with a date), it drops off on its own —
     // "Show processed leaves" lets her look back at ones already handled.
     const showProcessed = document.getElementById("show-processed-leaves-toggle")?.checked;
-    const leaveRows = attendanceRows.filter(r => r.status === "leave" && (
-      showProcessed
-      || r.make_up_status === "unprocessed" || !r.make_up_status
-      || (r.make_up_status === "made_up" && !r.made_up_appointment_id)
-      || (r.make_up_status === "combined_with_private" && !r.make_up_remark)
-    ));
+    const needsDecision = (r) => r.make_up_status === "unprocessed" || !r.make_up_status
+      || (r.make_up_status === "made_up" && !r.madeUpAttended)
+      // 特別補堂處理 stays "to handle" until its 已補 box is ticked.
+      || (r.make_up_status === "combined_with_private" && !r.combined_into_attendance_id && !r.make_up_done);
+    const leaveRows = attendanceRows.filter(r => r.status === "leave" && (showProcessed || needsDecision(r)));
     if (!leaveRows.length) {
       container.innerHTML = `<p class="empty">${t("attendance.pending_makeups_empty")}</p>`;
       return;
     }
-    container.innerHTML = leaveRows.map(row => {
+    const shortDate = (r) => {
+      const a = appts.find(x => x.id === r.appointment_id);
+      return a ? new Date(a.scheduled_start).toLocaleDateString(localeForDates(), { month: "numeric", day: "numeric" }) : "?";
+    };
+    // Another leave of the same student that can be folded into this one as
+    // a single 1:1: not already part of a pair, and either untouched or also
+    // set to the 1:1 route (anything typed on it is replaced - she is asked
+    // first), or already paired with this very row.
+    const canPairWith = (row) => (r) => r.student_id === row.student_id && r.id !== row.id && r.status === "leave"
+      && (r.combined_into_attendance_id === row.id
+        || (!r.combined_into_attendance_id
+          && !attendanceRows.some(x => x.combined_into_attendance_id === r.id)
+          && (!r.make_up_status || r.make_up_status === "unprocessed" || r.make_up_status === "combined_with_private")));
+    const rowHtml = (row) => {
       const appt = appts.find(a => a.id === row.appointment_id);
       const dateLabel = appt ? new Date(appt.scheduled_start).toLocaleDateString(localeForDates(), { dateStyle: "medium" }) : "";
-      // Make-up target window: 14 days before the missed lesson (a make-up
+      if (row.combined_into_attendance_id) {
+        const partner = attendanceRows.find(r => r.id === row.combined_into_attendance_id);
+        return `
+        <div class="makeup-row${partner?.make_up_done ? " is-processed" : ""}" data-attendance-id="${row.id}" data-student-id="${row.student_id}" data-appointment-id="${row.appointment_id}">
+          <span style="color:#71717a;">${dateLabel}</span>
+          <span style="color:#1e6b34; font-weight:600;">${tf("makeup.combined_into", { date: partner ? shortDate(partner) : "?" })}</span>
+          <button type="button" class="link" data-unlink-combined>${t("makeup.combine_undo")}</button>
+        </div>`;
+      }
+      const partnerOptions = row.make_up_status === "combined_with_private"
+        ? attendanceRows.filter(canPairWith(row)).map(r => `<option value="${r.id}" ${r.combined_into_attendance_id === row.id ? "selected" : ""}>${shortDate(r)}</option>`).join("")
+        : "";
+      // Make-up target window: 3 months before the missed lesson (was 14
+      // days — students often make up *before* a known leave, e.g. Ellie
+      // leave 27/12, made up 5/12) (a make-up
       // slot in another class can land slightly earlier in the calendar
-      // even though it's "later" in that class's own sequence) through 3
-      // calendar months after (was 1 — too narrow for a make-up date that
+      // even though it's "later" in that class's own sequence) through 6
+      // calendar months after (was 1, then 3 — too narrow for a make-up date that
       // gets picked well after the leave was first logged). Whatever was
       // already picked stays selectable even if it now falls outside the
       // window, so an existing choice never silently disappears from the
@@ -1745,9 +1894,9 @@
       let rangeStart = null, rangeEnd = null;
       if (appt) {
         rangeStart = new Date(appt.scheduled_start);
-        rangeStart.setDate(rangeStart.getDate() - 14);
+        rangeStart.setMonth(rangeStart.getMonth() - 3);
         rangeEnd = new Date(appt.scheduled_start);
-        rangeEnd.setMonth(rangeEnd.getMonth() + 3);
+        rangeEnd.setMonth(rangeEnd.getMonth() + 6);
       }
       const otherAppts = allGroupAppts.filter(a => a.class_id !== currentClassId && (
         a.id === row.made_up_appointment_id
@@ -1759,8 +1908,7 @@
           ${esc(a.classes?.name ?? "")} — ${new Date(a.scheduled_start).toLocaleDateString(localeForDates(), { dateStyle: "medium" })} (${t("day." + new Date(a.scheduled_start).getDay())}) ${new Date(a.scheduled_start).toLocaleTimeString(localeForDates(), { timeStyle: "short" })}
         </option>`).join("");
       return `
-        <div class="makeup-row" data-attendance-id="${row.id}" data-student-id="${row.student_id}" data-appointment-id="${row.appointment_id}">
-          <strong>${esc(groupStudentLabel(row.students))}</strong>
+        <div class="makeup-row${needsDecision(row) ? "" : " is-processed"}" data-attendance-id="${row.id}" data-student-id="${row.student_id}" data-appointment-id="${row.appointment_id}">
           <span style="color:#71717a;">${dateLabel}</span>
           <select data-field="make_up_status">
             <option value="unprocessed" ${row.make_up_status === "unprocessed" || !row.make_up_status ? "selected" : ""}>${t("makeup.unprocessed")}</option>
@@ -1773,10 +1921,45 @@
             <option value="">—</option>
             ${targetOptions}
           </select>
+          ${row.make_up_status === "made_up" && row.madeUpAttended ? `<span class="mk-attended">✓ ${t("makeup.attended")}</span>` : ""}
           <input type="text" data-field="make_up_remark" value="${esc(row.make_up_remark ?? "")}" placeholder="${t("makeup.remark_placeholder")}" style="${row.make_up_status === "combined_with_private" ? "" : "display:none;"}" />
           <input type="date" data-field="make_up_date" value="${row.make_up_date ?? ""}" style="${row.make_up_status === "combined_with_private" ? "" : "display:none;"}" />
           <input type="time" data-field="make_up_time" value="${row.make_up_time ?? ""}" style="${row.make_up_status === "combined_with_private" ? "" : "display:none;"}" />
           <input type="number" step="0.01" min="0" data-field="make_up_extra_fee" value="${row.make_up_extra_fee ?? ""}" placeholder="${t("makeup.extra_fee_placeholder")}" style="width:90px; ${row.make_up_status === "combined_with_private" ? "" : "display:none;"}" />
+          <label class="mk-done" style="${row.make_up_status === "combined_with_private" ? "" : "display:none;"}"><input type="checkbox" data-field="make_up_done" ${row.make_up_done ? "checked" : ""} /> ${t("makeup.done")}</label>
+          <select data-field="combined_partner" style="${row.make_up_status === "combined_with_private" && partnerOptions ? "" : "display:none;"}">
+            <option value="">${t("makeup.combine_with")}</option>
+            ${partnerOptions}
+          </select>
+        </div>`;
+    };
+    // Within each student: still-to-handle leaves first, handled ones (grey)
+    // after; each part in date order.
+    const leaveTime = (r) => {
+      const a = appts.find(x => x.id === r.appointment_id);
+      return a ? new Date(a.scheduled_start).getTime() : 0;
+    };
+    const sortedLeaveRows = [...leaveRows].sort((a, b) =>
+      (needsDecision(b) - needsDecision(a)) || (leaveTime(a) - leaveTime(b)));
+    const byStudent = new Map();
+    sortedLeaveRows.forEach(row => {
+      if (!byStudent.has(row.student_id)) byStudent.set(row.student_id, []);
+      byStudent.get(row.student_id).push(row);
+    });
+    const groups = [...byStudent.entries()]
+      .map(([studentId, rows]) => ({ studentId, label: groupStudentLabel(rows[0].students), rows, withdrawn: withdrawnIds.has(studentId) }))
+      // Students who have quit sink to the bottom (and grey out).
+      .sort((a, b) => (a.withdrawn - b.withdrawn) || a.label.localeCompare(b.label));
+    container.innerHTML = groups.map(({ studentId, label, rows, withdrawn }) => {
+      const isOpen = expandedMakeupStudents.has(studentId);
+      return `
+        <div class="makeup-group${withdrawn ? " is-withdrawn" : ""}" data-student-id="${studentId}">
+          <button type="button" class="mk-group-head" aria-expanded="${isOpen}">
+            <span class="expand-arrow ${isOpen ? "open" : ""}">▶</span>
+            <span>${esc(label)}${withdrawn ? ` (${t("attendance.withdrawn_student")})` : ""}</span>
+            <span class="mk-group-count">${tf("attendance.makeup_group_count", { n: rows.length })}</span>
+          </button>
+          <div class="mk-group-body"${isOpen ? "" : " hidden"}>${rows.map(rowHtml).join("")}</div>
         </div>`;
     }).join("");
 
@@ -1793,6 +1976,7 @@
           payload.make_up_date = null;
           payload.make_up_time = null;
           payload.make_up_extra_fee = null;
+          if (row && "make_up_done" in row) payload.make_up_done = false;
         }
         // Switching away from "deferred to next package" releases whatever
         // credit link it may have already claimed — otherwise that package
@@ -1803,6 +1987,9 @@
         }
         const { error } = await supabaseClient.from("attendance").update(payload).eq("id", attendanceId);
         if (error) { showToast("Update failed: " + error.message, "error"); return; }
+        if (make_up_status !== "combined_with_private" && attendanceRows.some(r => r.combined_into_attendance_id === attendanceId)) {
+          await supabaseClient.from("attendance").update({ make_up_status: "unprocessed", combined_into_attendance_id: null }).eq("combined_into_attendance_id", attendanceId);
+        }
 
         // If this student's next package (in this same class) already
         // exists, (re)apply the credit to it right now instead of waiting
@@ -1866,12 +2053,54 @@
       });
     });
 
+    container.querySelectorAll('input[data-field="make_up_done"]').forEach(input => {
+      input.addEventListener("change", async () => {
+        const rowEl = input.closest(".makeup-row");
+        const { error } = await supabaseClient.from("attendance").update({ make_up_done: input.checked }).eq("id", rowEl.dataset.attendanceId);
+        if (error) { showToast("Update failed: " + error.message, "error"); input.checked = !input.checked; return; }
+        await loadClassGrid(attendanceClassSelect.value);
+      });
+    });
+
     container.querySelectorAll('input[data-field="make_up_time"]').forEach(input => {
       input.addEventListener("change", async () => {
         const rowEl = input.closest(".makeup-row");
         const make_up_time = input.value || null;
         const { error } = await supabaseClient.from("attendance").update({ make_up_time }).eq("id", rowEl.dataset.attendanceId);
         if (error) { showToast("Update failed: " + error.message, "error"); return; }
+        await loadClassGrid(attendanceClassSelect.value);
+      });
+    });
+
+    // Pairing two leaves as one 1:1: the details (date, fee, remark) stay on
+    // this row; the partner just records that it was folded in.
+    container.querySelectorAll('select[data-field="combined_partner"]').forEach(sel => {
+      sel.addEventListener("change", async () => {
+        const attendanceId = sel.closest(".makeup-row").dataset.attendanceId;
+        const partnerRow = sel.value ? attendanceRows.find(r => r.id === sel.value) : null;
+        const typed = partnerRow && [partnerRow.make_up_remark, partnerRow.make_up_date, partnerRow.make_up_extra_fee].some(v => v != null && v !== "");
+        if (typed && !(await showConfirm(tf("makeup.combine_overwrite", { date: shortDate(partnerRow), text: partnerRow.make_up_remark || "" })))) {
+          await loadClassGrid(attendanceClassSelect.value);
+          return;
+        }
+        let { error } = await supabaseClient.from("attendance")
+          .update({ make_up_status: "unprocessed", combined_into_attendance_id: null }).eq("combined_into_attendance_id", attendanceId);
+        if (!error && sel.value) {
+          ({ error } = await supabaseClient.from("attendance").update({
+            make_up_status: "combined_with_private", combined_into_attendance_id: attendanceId,
+            made_up_appointment_id: null, make_up_remark: null, make_up_date: null, make_up_time: null, make_up_extra_fee: null,
+            deferred_credit_used_in_package_id: null, deferred_credit_amount: null,
+          }).eq("id", sel.value));
+        }
+        if (error) showToast("Update failed: " + error.message, "error");
+        await loadClassGrid(attendanceClassSelect.value);
+      });
+    });
+    container.querySelectorAll("button[data-unlink-combined]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const { error } = await supabaseClient.from("attendance")
+          .update({ make_up_status: "unprocessed", combined_into_attendance_id: null }).eq("id", btn.closest(".makeup-row").dataset.attendanceId);
+        if (error) showToast("Update failed: " + error.message, "error");
         await loadClassGrid(attendanceClassSelect.value);
       });
     });
@@ -2028,7 +2257,7 @@
     const allAttendance = (studentIds.length && allApptIds.length)
       ? await fetchAllRows(() => supabaseClient
           .from("attendance")
-          .select("id, student_id, appointment_id, status, make_up_status, made_up_appointment_id, make_up_remark, make_up_date, make_up_extra_fee, make_up_extra_fee_paid, paid")
+          .select("id, student_id, appointment_id, status, make_up_status, made_up_appointment_id, make_up_remark, make_up_date, make_up_extra_fee, make_up_extra_fee_paid, combined_into_attendance_id, paid")
           .in("student_id", studentIds).in("appointment_id", allApptIds))
       : [];
     const attendanceByKey = new Map(allAttendance.map(r => [`${r.student_id}|${r.appointment_id}`, r]));
@@ -2036,7 +2265,7 @@
     paymentPackages = apptsByPkg.map(({ pkg, appts }) => {
       const lessons = appts.map(a => {
         const att = attendanceByKey.get(`${pkg.student_id}|${a.id}`);
-        return { apptId: a.id, date: a.scheduled_start, status: att?.status ?? null, make_up_status: att?.make_up_status ?? null, made_up_appointment_id: att?.made_up_appointment_id ?? null, make_up_remark: att?.make_up_remark ?? null, make_up_date: att?.make_up_date ?? null, make_up_extra_fee: att?.make_up_extra_fee ?? null, make_up_extra_fee_paid: att?.make_up_extra_fee_paid ?? false, attendanceId: att?.id ?? null, paid: att?.paid ?? false };
+        return { apptId: a.id, date: a.scheduled_start, status: att?.status ?? null, make_up_status: att?.make_up_status ?? null, made_up_appointment_id: att?.made_up_appointment_id ?? null, make_up_remark: att?.make_up_remark ?? null, make_up_date: att?.make_up_date ?? null, make_up_extra_fee: att?.make_up_extra_fee ?? null, make_up_extra_fee_paid: att?.make_up_extra_fee_paid ?? false, combined_into_attendance_id: att?.combined_into_attendance_id ?? null, attendanceId: att?.id ?? null, paid: att?.paid ?? false };
       });
       return { pkg, lessons };
     });
@@ -2227,6 +2456,9 @@
           } else if (l.status === "leave" && l.make_up_status === "pending") {
             statusLabel = t("makeup.pending");
             statusColor = "#b91c1c";
+          } else if (l.status === "leave" && l.combined_into_attendance_id) {
+            statusLabel = t("makeup.linked_plain");
+            statusColor = "#1e6b34";
           } else if (l.status === "leave" && l.make_up_status === "combined_with_private") {
             statusLabel = `疊埋上私人堂(${esc(l.make_up_remark ?? "")}${combinedExtraSuffix(l)})`;
             statusColor = "#1e6b34";
