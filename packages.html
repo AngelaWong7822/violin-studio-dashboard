@@ -316,6 +316,15 @@
   #grid-table th.date-col, #grid-table td.date-col { color: #c2410c; }
   #grid-table tr.term-divider-row td { background: #ffedd5; color: #9a3412; }
   #grid-table tr.term-divider-clickable td { background: #fff7ed; color: #ea580c; }
+  /* Term divider: a clear badge instead of plain grey text */
+  #grid-table tr.term-divider-row td { border-top: 2px solid #fb923c; padding-top: 8px; padding-bottom: 8px; }
+  #grid-table tr.term-divider-row:not(.term-divider-clickable) td { background: linear-gradient(180deg, #ffedd5, #fed7aa); }
+  #grid-table tr.term-divider-clickable td { border-top-color: #fdba74; }
+  #grid-table tr.term-divider-clickable:hover td { background: #ffedd5; }
+  .term-badge { display: inline-flex; align-items: center; gap: 6px; background: #f97316; color: #fff; border-radius: 999px; padding: 4px 5px 4px 13px; font-size: 15px; font-weight: 800; box-shadow: 0 1px 3px rgba(194, 65, 12, .25); white-space: nowrap; vertical-align: middle; }
+  .term-badge .term-count { background: #fff; color: #c2410c; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+  tr.term-divider-clickable .term-badge { background: #fdba74; color: #7c2d12; box-shadow: none; font-size: 13px; }
+  .term-current { display: inline-block; margin-left: 6px; background: #ec4899; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; vertical-align: middle; }
   #grid-table tr.next-upcoming-row td { background: #e0f2fe; }
   #grid-table tr.next-upcoming-row td.date-col::after { content: " ⭐"; }
   #grid-table td.visitor-locked { background: #fafafa; }
@@ -328,6 +337,7 @@
   #makeup-list .makeup-row { background: #fff; border: 1px solid #fed7aa; border-radius: 16px; padding: 8px 14px; margin-bottom: 8px; box-shadow: 0 1px 4px rgba(194, 65, 12, .10); }
   .makeup-row select { border-radius: 999px; border-color: #fdba74; }
   #makeup-list .makeup-row.is-processed { background: #f4f4f5; border-color: #e4e4e7; box-shadow: none; opacity: .6; }
+  .mk-term { font-size: 12px; font-weight: 600; color: #9a3412; background: #ffedd5; border-radius: 999px; padding: 1px 8px; }
   .mk-attended { font-size: 13px; color: #1e6b34; font-weight: 600; }
   .mk-done { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #1e6b34; font-weight: 600; cursor: pointer; }
   .mk-done input { width: 16px; height: 16px; accent-color: #16a34a; cursor: pointer; }
@@ -1540,7 +1550,7 @@
         <tr class="term-divider-row ${isLatest ? "" : "term-divider-clickable"}" data-term-batch="${key}">
           <td class="date-col">
             ${isLatest ? "" : `<span class="expand-arrow ${isOpen ? "open" : ""}">▶</span>`}
-            ${tf("attendance.term_divider", { n: batchIndex + 1, count: batch.length })}
+            <span class="term-badge"><span class="term-no">${tf("attendance.term_no", { n: batchIndex + 1 })}</span><span class="term-count">${tf("attendance.term_count", { count: batch.length })}</span></span>${isLatest ? `<span class="term-current">${t("attendance.term_current")}</span>` : ""}
           </td>
           ${columns.map(({ studentId, isVisitor, isWithdrawn }) => `<td${colClass(isWithdrawn, isVisitor, studentId)}></td>`).join("")}
         </tr>`;
@@ -1853,6 +1863,13 @@
       container.innerHTML = `<p class="empty">${t("attendance.pending_makeups_empty")}</p>`;
       return;
     }
+    // Which 8-lesson term (第N期) a leave falls in — same numbering as the
+    // grid's term dividers.
+    const termOf = (r) => {
+      const i = appts.findIndex(x => x.id === r.appointment_id);
+      return i < 0 ? null : Math.floor(i / STANDARD_LESSONS_PER_TERM) + 1;
+    };
+    const termTag = (r) => termOf(r) ? `<span class="mk-term">${tf("makeup.term", { n: termOf(r) })}</span>` : "";
     const shortDate = (r) => {
       const a = appts.find(x => x.id === r.appointment_id);
       return a ? new Date(a.scheduled_start).toLocaleDateString(localeForDates(), { month: "numeric", day: "numeric" }) : "?";
@@ -1873,7 +1890,7 @@
         const partner = attendanceRows.find(r => r.id === row.combined_into_attendance_id);
         return `
         <div class="makeup-row${partner?.make_up_done ? " is-processed" : ""}" data-attendance-id="${row.id}" data-student-id="${row.student_id}" data-appointment-id="${row.appointment_id}">
-          <span style="color:#71717a;">${dateLabel}</span>
+          <span style="color:#71717a;">${dateLabel}</span>${termTag(row)}
           <span style="color:#1e6b34; font-weight:600;">${tf("makeup.combined_into", { date: partner ? shortDate(partner) : "?" })}</span>
           <button type="button" class="link" data-unlink-combined>${t("makeup.combine_undo")}</button>
         </div>`;
@@ -1909,7 +1926,7 @@
         </option>`).join("");
       return `
         <div class="makeup-row${needsDecision(row) ? "" : " is-processed"}" data-attendance-id="${row.id}" data-student-id="${row.student_id}" data-appointment-id="${row.appointment_id}">
-          <span style="color:#71717a;">${dateLabel}</span>
+          <span style="color:#71717a;">${dateLabel}</span>${termTag(row)}
           <select data-field="make_up_status">
             <option value="unprocessed" ${row.make_up_status === "unprocessed" || !row.make_up_status ? "selected" : ""}>${t("makeup.unprocessed")}</option>
             <option value="pending" ${row.make_up_status === "pending" ? "selected" : ""}>${t("makeup.pending")}</option>
@@ -1958,6 +1975,7 @@
             <span class="expand-arrow ${isOpen ? "open" : ""}">▶</span>
             <span>${esc(label)}${withdrawn ? ` (${t("attendance.withdrawn_student")})` : ""}</span>
             <span class="mk-group-count">${tf("attendance.makeup_group_count", { n: rows.length })}</span>
+            ${(() => { const terms = [...new Set(rows.map(termOf).filter(Boolean))].sort((a, b) => a - b); return terms.length ? `<span class="mk-term">${tf("makeup.term", { n: terms.join("、") })}</span>` : ""; })()}
           </button>
           <div class="mk-group-body"${isOpen ? "" : " hidden"}>${rows.map(rowHtml).join("")}</div>
         </div>`;
