@@ -259,10 +259,9 @@
   button.mk-open { cursor: pointer; }
   button.mk-open:hover { background: #fef3c7; }
   .mk-private { color: #6d28d9; border-color: #a78bfa; cursor: help; }
-  .renew-msg-btn, .renewal-row .r-msg { font-size: 12px; font-weight: 700; padding: 2px 11px; border-radius: 999px; border: 1.5px solid #fb923c; background: #fff; color: #c2410c; cursor: pointer; }
-  .renew-msg-btn:hover, .renewal-row .r-msg:hover { background: #ffedd5; }
-  .renewal-row .r-msg { margin-left: auto; }
-  .renewal-row .r-tag + .r-msg { margin-left: 0; }
+  .renew-msg-btn, .class-card .r-msg { font-size: 12px; font-weight: 700; padding: 2px 11px; border-radius: 999px; border: 1.5px solid #fb923c; background: #fff; color: #c2410c; cursor: pointer; }
+  .renew-msg-btn:hover, .class-card .r-msg:hover { background: #ffedd5; }
+
   .payment-class-chip { font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; border: 1px solid #fb923c; background: #ffedd5; color: #9a3412; cursor: pointer; }
   .renewal-msg-dialog { width: 520px; max-width: 94vw; max-height: 92vh; padding: 0; border: 1.5px solid #fdba74; border-radius: 16px; background: linear-gradient(135deg, #ffedd5 0%, #fef3c7 100%); }
   .rm-body { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; }
@@ -289,25 +288,31 @@
   .renewal-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 2px 4px; border: none; background: none; font: inherit; font-size: 13px; font-weight: 700; color: #9a3412; cursor: pointer; }
   .renewal-toggle, .renewal-toggle:hover { text-decoration: none; box-shadow: none; }
   .renewal-toggle:hover { background: #ffedd5; border-radius: 999px; }
-  .renewal-toggle .rt-arrow { display: inline-block; width: 12px; }
   .renewal-toggle .rb { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 8px; }
   .renewal-toggle .rb.warn { color: #c2410c; background: #ffedd5; border: 1px solid #fdba74; }
   .renewal-toggle .rb.due { color: #b91c1c; background: #fee2e2; border: 1px solid #fca5a5; }
-  .renewal-rows[hidden] { display: none; }
-  .renewal-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 6px 12px; margin-bottom: 4px; background: #fff; border: 1px solid #fed7aa; border-radius: 12px; font-size: 13px; cursor: pointer; }
-  .renewal-row:hover { border-color: #fb923c; }
-  .renewal-row.sel { border-color: #ea580c; box-shadow: 0 0 0 2px rgba(234, 88, 12, .12); }
-  .renewal-row .r-class { font-weight: 700; color: #7c2d12; min-width: 190px; }
-  .renewal-row .r-term { color: #71717a; min-width: 48px; }
-  .renewal-row .r-left { font-weight: 700; min-width: 64px; }
-  .renewal-row .r-end { color: #52525b; }
-  .renewal-row .r-tag { margin-left: auto; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 10px; }
-  .renewal-row.warn { background: #fff7ed; border-color: #fb923c; }
-  .renewal-row.warn .r-left, .renewal-row.warn .r-tag { color: #c2410c; }
-  .renewal-row.warn .r-tag { background: #ffedd5; border: 1px solid #fdba74; }
-  .renewal-row.due { background: #fef2f2; border-color: #f87171; }
-  .renewal-row.due .r-left, .renewal-row.due .r-tag { color: #b91c1c; }
-  .renewal-row.due .r-tag { background: #fee2e2; border: 1px solid #fca5a5; }
+  /* 現有的小組課: one small card per class */
+  .class-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
+  .class-cards > .empty { grid-column: 1 / -1; }
+  .class-card { display: flex; flex-direction: column; gap: 5px; background: #fff; border: 1px solid #fed7aa; border-radius: 16px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(194, 65, 12, .10); font-size: 12px; min-height: 40px; }
+  .class-card[data-class-row] { cursor: pointer; }
+  .class-card[data-class-row]:hover { border-color: #fb923c; }
+  .class-card.renew-warn { background: #fff7ed; border-color: #fb923c; }
+  .class-card.renew-due { background: #fef2f2; border-color: #f87171; }
+  .class-card.sel { box-shadow: 0 0 0 2px #ea580c; }
+  .class-card .cc-name { font-size: 13px; font-weight: 700; color: #7c2d12; }
+  .class-card .cc-line { color: #52525b; }
+  .class-card .cc-line .weekday-pill { margin-right: 4px; }
+  .class-card .ct-left { font-weight: 700; font-size: 13px; color: #18181b; }
+  .class-card.renew-warn .ct-left { color: #c2410c; }
+  .class-card.renew-due .ct-left { color: #b91c1c; }
+  .class-card .r-tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 8px; white-space: nowrap; }
+  .class-card .r-tag[hidden] { display: none; }
+  .class-card.renew-warn .r-tag { color: #c2410c; background: #ffedd5; border: 1px solid #fdba74; }
+  .class-card.renew-due .r-tag { color: #b91c1c; background: #fee2e2; border: 1px solid #fca5a5; }
+  .class-card .cc-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 2px; }
+  .class-card .cc-actions { display: flex; margin-left: auto; white-space: nowrap; }
+  .class-card .icon-action-btn { padding-left: 4px; padding-right: 4px; }
   #attendance-class-select { border-radius: 999px; border-color: #fdba74; background: #fff; padding-left: 14px; }
   #grid-wrap { background: #fff; border-radius: 18px; box-shadow: 0 2px 10px rgba(194, 65, 12, .14); border: 1.5px solid #fdba74; }
   #grid-table { border-collapse: separate; border-spacing: 0; }
@@ -463,17 +468,7 @@
       <span class="legend-chip"><b>🔄</b><span data-i18n="legend.class_extend">Renew (+8 lessons)</span></span>
       <span class="legend-chip"><b>🚫</b><span data-i18n="legend.class_cancel">Cancel class</span></span>
     </div>
-    <table>
-      <thead><tr>
-        <th data-i18n="classes.col_name">Name</th>
-        <th data-i18n="classes.col_time">Weekly time</th>
-        <th data-i18n="classes.col_enrolled">Enrolled</th>
-        <th data-i18n="classes.col_lessons">Lessons scheduled</th>
-        <th></th>
-      </tr></thead>
-      <tbody id="class-rows"><tr class="sk-row"><td colspan="5"><span class="sk-bar" style="width:70%"></span></td></tr><tr class="sk-row"><td colspan="5"><span class="sk-bar" style="width:90%"></span></td></tr><tr class="sk-row"><td colspan="5"><span class="sk-bar" style="width:55%"></span></td></tr></tbody>
-    </table>
-    <button class="link" id="class-toggle-btn" style="display:none; margin-top:8px;"></button>
+    <div id="class-rows" class="class-cards"><div class="class-card"><span class="sk-bar" style="width:70%"></span></div><div class="class-card"><span class="sk-bar" style="width:90%"></span></div><div class="class-card"><span class="sk-bar" style="width:55%"></span></div></div>
   </div>
 
   <div class="card cute-card cute-students">
@@ -1007,21 +1002,15 @@
       .select("id, name, weekly_day_of_week, weekly_start_time, duration_minutes, active")
       .eq("active", true)
       .order("created_at", { ascending: false });
-    if (error) { tbody.innerHTML = `<tr><td colspan="5" class="empty">Error: ${esc(error.message)}</td></tr>`; return; }
+    if (error) { tbody.innerHTML = `<p class="empty">Error: ${esc(error.message)}</p>`; return; }
     classes = data;
 
-    // Lesson count + enrolled-student count for every class, in 2 queries
-    // total instead of 2 per class (was up to ~20 round trips for a full
-    // class list). Grouped into per-class buckets below.
+    // Enrolled-student count for every class in one query (not one per
+    // class). Term / lessons-left columns are filled by renderRenewalBoard().
     const classIds = data.map(c => c.id);
-    const [allClassAppts, allEnrolled] = classIds.length
-      ? await Promise.all([
-          fetchAllRows(() => supabaseClient.from("appointments").select("id, class_id").in("class_id", classIds)),
-          fetchAllRows(() => supabaseClient.from("packages").select("class_id, student_id").in("class_id", classIds).eq("status", "active")),
-        ])
-      : [[], []];
-    const lessonCountByClass = new Map();
-    for (const a of allClassAppts ?? []) lessonCountByClass.set(a.class_id, (lessonCountByClass.get(a.class_id) ?? 0) + 1);
+    const allEnrolled = classIds.length
+      ? await fetchAllRows(() => supabaseClient.from("packages").select("class_id, student_id").in("class_id", classIds).eq("status", "active"))
+      : [];
     const enrolledByClass = new Map();
     for (const p of allEnrolled ?? []) {
       if (!enrolledByClass.has(p.class_id)) enrolledByClass.set(p.class_id, new Set());
@@ -1030,36 +1019,39 @@
 
     // Table reads Monday → Sunday, then by start time (same order as the class dropdowns).
     const rows = groupClassesByWeekday(data).flatMap(([, items]) => items).map((cls) => {
-      const lessonCount = lessonCountByClass.get(cls.id) ?? 0;
       const enrolledCount = enrolledByClass.get(cls.id)?.size ?? 0;
       const start = cls.weekly_start_time.slice(0, 5);
       const end = new Date(new Date(`2000-01-01T${cls.weekly_start_time}`).getTime() + cls.duration_minutes * 60000).toTimeString().slice(0, 5);
       const timeLabel = `<span class="weekday-pill wd-${cls.weekly_day_of_week}">${t("weekday_full." + cls.weekly_day_of_week)}</span>${start} - ${end}`;
       return `
-        <tr>
-          <td><span class="weekday-dot wd-${cls.weekly_day_of_week}"></span>${esc(cls.name)}</td>
-          <td class="class-time-cell">${timeLabel}</td>
-          <td>${enrolledCount}</td>
-          <td>${lessonCount ?? 0}</td>
-          <td style="white-space:nowrap;">
-            <button type="button" class="icon-action-btn" data-edit-class="${cls.id}" title="${t("student.edit")}" aria-label="${t("student.edit")}">✏️</button>
-            <button type="button" class="icon-action-btn" data-extend-class="${cls.id}" title="${t("classes.extend")}" aria-label="${t("classes.extend")}">🔄</button>
-            <button type="button" class="icon-action-btn danger" data-cancel-class="${cls.id}" title="${t("class.cancel")}" aria-label="${t("class.cancel")}">🚫</button>
-          </td>
-        </tr>`;
+        <div class="class-card" data-class-row="${cls.id}">
+          <div class="cc-name"><span class="weekday-dot wd-${cls.weekly_day_of_week}"></span>${esc(cls.name)} <span class="r-tag" hidden></span></div>
+          <div class="cc-line">${timeLabel} · ${esc(tf("classes.enrolled_n", { n: enrolledCount }))}</div>
+          <div class="cc-line"><span class="ct-left">—</span><span class="ct-term"></span><span class="ct-end"></span></div>
+          <div class="cc-foot">
+            <span class="ct-renew"></span>
+            <span class="cc-actions">
+              <button type="button" class="icon-action-btn" data-edit-class="${cls.id}" title="${t("student.edit")}" aria-label="${t("student.edit")}">✏️</button>
+              <button type="button" class="icon-action-btn" data-extend-class="${cls.id}" title="${t("classes.extend")}" aria-label="${t("classes.extend")}">🔄</button>
+              <button type="button" class="icon-action-btn danger" data-cancel-class="${cls.id}" title="${t("class.cancel")}" aria-label="${t("class.cancel")}">🚫</button>
+            </span>
+          </div>
+        </div>`;
     });
 
-    renderCollapsible(tbody, "class-toggle-btn", rows, 5, t("classes.empty"), () => {
-      tbody.querySelectorAll("button[data-edit-class]").forEach(btn => {
-        btn.addEventListener("click", () => openEditClass(classes.find(c => c.id === btn.dataset.editClass)));
-      });
-      tbody.querySelectorAll("button[data-extend-class]").forEach(btn => {
-        btn.addEventListener("click", () => openExtendClassDialog(classes.find(c => c.id === btn.dataset.extendClass)));
-      });
-      tbody.querySelectorAll("button[data-cancel-class]").forEach(btn => {
-        btn.addEventListener("click", () => cancelClass(classes.find(c => c.id === btn.dataset.cancelClass)));
-      });
+    // Every class is always listed (no "show all" fold) so one that is due
+    // for renewal can't be hidden.
+    tbody.innerHTML = rows.length ? rows.join("") : `<p class="empty">${t("classes.empty")}</p>`;
+    tbody.querySelectorAll("button[data-edit-class]").forEach(btn => {
+      btn.addEventListener("click", () => openEditClass(classes.find(c => c.id === btn.dataset.editClass)));
     });
+    tbody.querySelectorAll("button[data-extend-class]").forEach(btn => {
+      btn.addEventListener("click", () => openExtendClassDialog(classes.find(c => c.id === btn.dataset.extendClass)));
+    });
+    tbody.querySelectorAll("button[data-cancel-class]").forEach(btn => {
+      btn.addEventListener("click", () => cancelClass(classes.find(c => c.id === btn.dataset.cancelClass)));
+    });
+    fillRenewalCells();
     populateClassSelect();
     if (skipDependents) return;
     await Promise.all([refreshAttendanceSection(), loadPayments()]);
@@ -1184,14 +1176,15 @@
     renderRenewalBoard();
   }
 
-  // Renewal reminder: one row per active class — which 8-lesson term it is in,
-  // how many lessons of that term are still to come, and the date that term
-  // ends (= when students need to renew). Terms are the same 8-lesson chunks
-  // the attendance grid below uses. Orange once <= RENEW_WARN_LESSONS are
-  // left, red once the term has finished with nothing newer started.
+  // Renewal reminder, shown in the 現有的小組課 table: which 8-lesson term each
+  // class is in, how many lessons of that term are still to come, and the date
+  // it ends (= when students need to renew). Terms are the same 8-lesson chunks
+  // the attendance grid uses. Orange once <= RENEW_WARN_LESSONS are left, red
+  // once the term has finished with nothing newer started. A one-line summary
+  // stays at the top of the attendance card.
   const RENEW_WARN_LESSONS = 2;
-  let renewalOpen = false; // folded away until she opens it
-  let paymentClassFilter = ""; // payments table narrowed to one class (from a row below)
+  const renewalInfo = new Map(); // classId -> { term, left, end }
+  let paymentClassFilter = ""; // payments table narrowed to one class (from a class row)
   async function renderRenewalBoard() {
     const el = document.getElementById("renewal-board");
     if (!el) return;
@@ -1229,46 +1222,58 @@
         rows.push({ c, term: idx + 1, left, end: new Date(lastLesson.scheduled_start) });
       }
     }
-    if (!rows.length) { el.innerHTML = ""; return; }
-    const selected = attendanceClassSelect.value;
+    renewalInfo.clear();
+    rows.forEach(r => renewalInfo.set(r.c.id, r));
+    fillRenewalCells();
     const nDue = rows.filter(r => r.left === 0).length;
     const nSoon = rows.filter(r => r.left > 0 && r.left <= RENEW_WARN_LESSONS).length;
-    // Collapsed by default; the header still says how many classes need attention.
     const badges = [nDue ? `<span class="rb due">${esc(tf("renewal.badge_due", { n: nDue }))}</span>` : "", nSoon ? `<span class="rb warn">${esc(tf("renewal.badge_soon", { n: nSoon }))}</span>` : ""].join("");
-    el.innerHTML = `<button type="button" class="renewal-toggle" aria-expanded="${renewalOpen}"><span class="rt-arrow">${renewalOpen ? "▾" : "▸"}</span> ${esc(t("renewal.title"))} ${badges}</button><div class="renewal-rows"${renewalOpen ? "" : " hidden"}>` + rows.map(r => {
-      const state = r.left === 0 ? "due" : r.left <= RENEW_WARN_LESSONS ? "warn" : "";
-      const tag = state === "due" ? t("renewal.due") : state === "warn" ? t("renewal.soon") : "";
-      const endTxt = r.end.toLocaleDateString(localeForDates(), { dateStyle: "long" });
-      return `<div class="renewal-row ${state}${r.c.id === selected ? " sel" : ""}" data-renewal-class="${esc(r.c.id)}">
-        <span class="r-class">${esc(r.c.weekly_start_time.slice(0, 5))} — ${esc(r.c.name)}</span>
-        <span class="r-term">${esc(tf("renewal.term", { n: r.term }))}</span>
-        <span class="r-left">${esc(tf(r.left === 0 ? "renewal.left_none" : "renewal.left", { n: r.left }))}</span>
-        <span class="r-end">${esc(tf("renewal.ends", { date: endTxt }))}</span>
-        ${tag ? `<span class="r-tag">${esc(tag)}</span>` : ""}
-        <button type="button" class="r-msg" data-renewal-msg="${esc(r.c.id)}">💬 ${esc(t("renewmsg.button"))}</button>
-      </div>`;
-    }).join("") + "</div>";
-    el.querySelector(".renewal-toggle").addEventListener("click", () => {
-      renewalOpen = !renewalOpen;
-      const btn = el.querySelector(".renewal-toggle");
-      btn.setAttribute("aria-expanded", String(renewalOpen));
-      btn.querySelector(".rt-arrow").textContent = renewalOpen ? "▾" : "▸";
-      el.querySelector(".renewal-rows").hidden = !renewalOpen;
+    el.innerHTML = badges ? `<button type="button" class="renewal-toggle"><span>⬇️</span> ${esc(t("renewal.title"))} ${badges}</button>` : "";
+    el.querySelector(".renewal-toggle")?.addEventListener("click", () => {
+      document.querySelector(".cute-classes").scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    el.querySelectorAll("[data-renewal-msg]").forEach(btn => btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      paymentClassFilter = btn.dataset.renewalMsg;
+  }
+
+  function fillRenewalCells() {
+    const selected = attendanceClassSelect.value;
+    document.querySelectorAll("#class-rows [data-class-row]").forEach(tr => {
+      const id = tr.dataset.classRow;
+      const r = renewalInfo.get(id);
+      const state = !r ? "" : r.left === 0 ? "due" : r.left <= RENEW_WARN_LESSONS ? "warn" : "";
+      tr.classList.toggle("renew-due", state === "due");
+      tr.classList.toggle("renew-warn", state === "warn");
+      tr.classList.toggle("sel", id === selected);
+      if (!r) return;
+      tr.querySelector(".ct-left").textContent = tf(r.left === 0 ? "renewal.left_none" : "renewal.left", { n: r.left });
+      tr.querySelector(".ct-term").textContent = " · " + tf("renewal.term", { n: r.term });
+      tr.querySelector(".ct-end").textContent = " · " + tf("renewal.ends", { date: r.end.toLocaleDateString(localeForDates(), { month: "long", day: "numeric" }) });
+      const tag = tr.querySelector(".r-tag");
+      tag.textContent = state === "due" ? t("renewal.due") : state === "warn" ? t("renewal.soon") : "";
+      tag.hidden = !state;
+      tr.querySelector(".ct-renew").innerHTML = `<button type="button" class="r-msg" data-renewal-msg="${esc(id)}">💬 ${esc(t("renewmsg.button"))}</button>`;
+    });
+  }
+
+  // Bound once on the card list (its cards are re-rendered often). 💬 opens
+  // that class in the payments table; a click elsewhere on a card shows that
+  // class in the attendance grid above.
+  document.getElementById("class-rows").addEventListener("click", (e) => {
+    const msg = e.target.closest("[data-renewal-msg]");
+    if (msg) {
+      paymentClassFilter = msg.dataset.renewalMsg;
       paymentSearchEl.value = "";
       paymentSearchEl.dispatchEvent(new Event("input", { bubbles: true }));
       document.querySelector(".cute-payments").scrollIntoView({ behavior: "smooth", block: "start" });
-    }));
-    el.querySelectorAll("[data-renewal-class]").forEach(row => row.addEventListener("click", () => {
-      attendanceClassSelect.value = row.dataset.renewalClass;
-      attendanceClassSelect.dataset.userPicked = "1";
-      loadClassGrid(attendanceClassSelect.value);
-      el.querySelectorAll(".renewal-row").forEach(x => x.classList.toggle("sel", x === row));
-    }));
-  }
+      return;
+    }
+    const tr = e.target.closest("[data-class-row]");
+    if (!tr || e.target.closest("button")) return;
+    attendanceClassSelect.value = tr.dataset.classRow;
+    attendanceClassSelect.dataset.userPicked = "1";
+    loadClassGrid(attendanceClassSelect.value);
+    fillRenewalCells();
+    document.getElementById("attendance-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   // Ticking one student's status right after another fires two overlapping
   // loadClassGrid() calls (each does several sequential DB round-trips
@@ -2137,7 +2142,7 @@
   attendanceClassSelect.addEventListener("change", () => {
     attendanceClassSelect.dataset.userPicked = "1";
     loadClassGrid(attendanceClassSelect.value);
-    document.querySelectorAll(".renewal-row").forEach(x => x.classList.toggle("sel", x.dataset.renewalClass === attendanceClassSelect.value));
+    document.querySelectorAll("#class-rows [data-class-row]").forEach(x => x.classList.toggle("sel", x.dataset.classRow === attendanceClassSelect.value));
   });
   document.getElementById("show-withdrawn-toggle").addEventListener("change", (e) => {
     document.getElementById("grid-table").classList.toggle("hide-withdrawn", !e.target.checked);
