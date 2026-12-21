@@ -38,7 +38,7 @@
   .search-wrap { position: relative; width: 100%; max-width: 260px; }
   .search-wrap .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 13px; pointer-events: none; opacity: 0.6; }
   #student-search, #payment-search { width: 100%; padding-left: 30px; border-radius: 10px; border: 1px solid #d4d4d8; }
-  #student-class-filter { border-radius: 10px; border: 1px solid #d4d4d8; min-width: 160px; }
+  #student-class-filter, #payment-class-filter { border-radius: 10px; border: 1px solid #d4d4d8; min-width: 160px; }
   .student-name-cell { cursor: pointer; }
   .student-name-cell:hover .student-name-link { text-decoration: underline; }
   .avatar {
@@ -115,7 +115,7 @@
   .cute-card tbody tr td:first-child::before { background: #fb923c; }
   .cute-card tr.student-detail, .cute-card tr.student-detail:hover { background: #fffaf3; }
   .cute-card .empty { color: #c2410c; }
-  .cute-card #student-search, .cute-card #payment-search, .cute-card #student-class-filter { border-color: #fdba74; border-radius: 999px; background: #fff; }
+  .cute-card #student-search, .cute-card #payment-search, .cute-card #student-class-filter, .cute-card #payment-class-filter { border-color: #fdba74; border-radius: 999px; background: #fff; }
   .cute-card .count-pill { background: #ffedd5; color: #9a3412; }
   .cute-card .count-pill-paid { background: #fed7aa; color: #9a3412; }
   .cute-card .term-card { background: #fff; border: 1px solid #fed7aa; box-shadow: 0 1px 4px rgba(194, 65, 12, .08); }
@@ -510,11 +510,11 @@
       <label style="font-size:13px; display:inline-flex; align-items:center; gap:6px;"><span class="toggle-switch"><input type="checkbox" id="unpaid-only" checked /><span class="slider"></span></span> <span data-i18n="payments.unpaid_only">Show unpaid only</span></label>
     </div>
     <div class="student-filter-row">
-      <button type="button" id="payment-class-chip" class="payment-class-chip" hidden></button>
       <div class="search-wrap">
         <span class="search-icon">🔍</span>
         <input type="text" id="payment-search" data-i18n-placeholder="packages.search_students_placeholder" placeholder="Search by name…" />
       </div>
+      <select id="payment-class-filter"><option value="" data-i18n="packages.filter_all_classes">All classes</option></select>
     </div>
     <table>
       <thead><tr>
@@ -1094,6 +1094,14 @@
     filter.innerHTML = `<option value="" data-i18n="packages.filter_all_classes">All classes</option>`
       + buildClassOptgroupsHtml(classes);
     if (prevFilter && classes.some(c => c.id === prevFilter)) filter.value = prevFilter;
+
+    // Payments: same class list. Not remembered across visits (that table
+    // always opens on "unpaid only" too); only kept while classes reload.
+    const payFilter = document.getElementById("payment-class-filter");
+    payFilter.innerHTML = `<option value="" data-i18n="packages.filter_all_classes">All classes</option>`
+      + buildClassOptgroupsHtml(classes);
+    if (paymentClassFilter && classes.some(c => c.id === paymentClassFilter)) payFilter.value = paymentClassFilter;
+    else paymentClassFilter = "";
   }
 
   // ---------- Attendance (merged in from the old standalone Attendance page) ----------
@@ -1184,7 +1192,8 @@
   // stays at the top of the attendance card.
   const RENEW_WARN_LESSONS = 2;
   const renewalInfo = new Map(); // classId -> { term, left, end }
-  let paymentClassFilter = ""; // payments table narrowed to one class (from a class row)
+  let paymentClassFilter = ""; // payments table narrowed to one class (dropdown, or 💬 on a class card)
+  let paymentRenewalOnly = false; // set by 💬: only students a renewal message can go to
   async function renderRenewalBoard() {
     const el = document.getElementById("renewal-board");
     if (!el) return;
@@ -1261,6 +1270,8 @@
     const msg = e.target.closest("[data-renewal-msg]");
     if (msg) {
       paymentClassFilter = msg.dataset.renewalMsg;
+      paymentRenewalOnly = true;
+      document.getElementById("payment-class-filter").value = paymentClassFilter;
       paymentSearchEl.value = "";
       paymentSearchEl.dispatchEvent(new Event("input", { bubbles: true }));
       document.querySelector(".cute-payments").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1375,13 +1386,20 @@
   function attToggleClass(row) {
     if (row?.status !== "leave") return `att-${row?.status || "unset"}`;
     const resolved = (row.make_up_status === "made_up" && row.made_up_appointment_id)
-      || (row.make_up_status === "combined_with_private" && (row.make_up_remark || row.combined_into_attendance_id));
+      || (row.make_up_status === "combined_with_private" && combinedArranged(row));
     return resolved ? "att-leave-madeup" : "att-leave";
   }
 
   // Builds ", 18/8/2026, +$200"-style trailing text from the structured
   // date/fee fields, appended after the free-text remark wherever it's
   // shown — omits either part cleanly when not filled in.
+  // A 特別補堂處理 leave counts as arranged once anything about the make-up is
+  // filled in (note, date, fee) or it is folded into another leave's 1:1 —
+  // not only when the free-text note is typed.
+  function combinedArranged(row) {
+    return !!(row.make_up_remark || row.combined_into_attendance_id || row.make_up_date
+      || (row.make_up_extra_fee != null && row.make_up_extra_fee !== ""));
+  }
   function combinedExtraSuffix(row) {
     const parts = [];
     if (row.make_up_date) {
@@ -1414,9 +1432,10 @@
     if (row.make_up_status === "combined_with_private" && row.combined_into_attendance_id) {
       return `<div style="font-size:10px; color:#1e6b34; white-space:normal;">${tf("makeup.cell_linked", { date: link.into ?? "?" })}</div>`;
     }
-    if (row.make_up_status === "combined_with_private" && row.make_up_remark) {
+    if (row.make_up_status === "combined_with_private" && combinedArranged(row)) {
       const withNote = link.with?.length ? " " + tf("makeup.cell_with", { dates: link.with.join(", ") }) : "";
-      return `<div style="font-size:10px; color:#1e6b34; white-space:normal;">${esc(row.make_up_remark)}${combinedExtraSuffix(row)}${withNote}</div>`;
+      const label = row.make_up_remark ? esc(row.make_up_remark) : t("attstatus.leave_combined_private");
+      return `<div style="font-size:10px; color:#1e6b34; white-space:normal;">${row.make_up_done ? "✓ " : ""}${label}${combinedExtraSuffix(row)}${withNote}</div>`;
     }
     return `<div style="font-size:10px; color:#b91c1c; font-weight:600; white-space:normal;">${t("makeup.unprocessed")}</div>`;
   }
@@ -2415,14 +2434,13 @@
     const studentsList = groupPackagesByStudent(paymentPackages);
     let visible = studentsList;
     // Typing a name searches everyone, even if the unpaid-only filter is on.
-    const chip = document.getElementById("payment-class-chip");
-    chip.hidden = !paymentClassFilter;
+    document.getElementById("payment-class-filter").value = paymentClassFilter;
     if (paymentClassFilter) {
-      const cls = classes.find(c => c.id === paymentClassFilter);
-      chip.textContent = `${shortClassName(cls?.name)} ✕`;
-      visible = visible.filter(s => s.entries.some((e) => e.pkg.class_id === paymentClassFilter && canSendRenewal(s, e)));
+      visible = visible.filter(s => s.entries.some((e) => e.pkg.class_id === paymentClassFilter && (!paymentRenewalOnly || canSendRenewal(s, e))));
     }
-    if (unpaidOnlyToggle.checked && !paymentSearchEl.value.trim() && !paymentClassFilter) {
+    // The "unpaid only" switch still applies inside a chosen class — except
+    // when arriving from 💬 on a class card, which lists who to message.
+    if (unpaidOnlyToggle.checked && !paymentSearchEl.value.trim() && !paymentRenewalOnly) {
       // Outstanding extra fees never affect the normal paid count/total (kept
       // separate on purpose), but a student shouldn't silently drop off this
       // filtered list just because their 8/8 regular lessons are settled
@@ -2752,7 +2770,11 @@
 
   unpaidOnlyToggle.addEventListener("change", renderPayments);
   paymentSearchEl.addEventListener("input", renderPayments);
-  document.getElementById("payment-class-chip").addEventListener("click", () => { paymentClassFilter = ""; renderPayments(); });
+  document.getElementById("payment-class-filter").addEventListener("change", (e) => {
+    paymentClassFilter = e.target.value;
+    paymentRenewalOnly = false;
+    renderPayments();
+  });
 
   // Extending a class means a new term is starting for everyone currently
   // enrolled — so this is also the natural checkpoint to ask who's actually
