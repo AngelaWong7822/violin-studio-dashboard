@@ -63,7 +63,9 @@
   .item-schedule .schedule-line { font-size: 12px; line-height: 1.6; word-break: break-word; }
   .item-schedule .schedule-line .struck { text-decoration: line-through; color: #a89b8a; }
 
-  .color-picks { display: flex; gap: 6px; margin-top: 3px; }
+  .color-picks { display: flex; gap: 6px; margin-top: 3px; align-items: center; }
+  .prev-term-toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 11px; font-weight: 400; color: #71717a; cursor: pointer; }
+  .prev-term-toggle input { width: auto; margin: 0; }
   .color-dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d4d4d8; cursor: pointer; padding: 0; }
   .color-dot.green { background: #16a34a; }
   .color-dot.red { background: #dc2626; }
@@ -71,8 +73,8 @@
   #item-rows tr.color-green textarea.item-desc, #item-rows tr.color-green .item-desc-print, #item-rows tr.color-green input, #item-rows tr.color-green .row-total { color: #15803d !important; }
   #item-rows tr.color-red textarea.item-desc, #item-rows tr.color-red .item-desc-print, #item-rows tr.color-red input, #item-rows tr.color-red .row-total { color: #b91c1c !important; }
   .count-toggle { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: #9a3412; margin-top: 3px; white-space: nowrap; cursor: pointer; }
-  #item-table .row-total input.item-amount { width: 100%; box-sizing: border-box; text-align: center; font: inherit; }
-  #add-item-btn, #add-text-line-btn, #add-summary-btn, #add-violin-item-btn, #add-deposit-refund-btn, #add-makeup-conversion-btn { font-size: 12px; margin: 8px 12px 16px 0; }
+  #item-table .row-total input.item-amount { width: 100%; min-width: 66px; box-sizing: border-box; text-align: center; font: inherit; }
+  #add-item-btn, #add-text-line-btn, #add-summary-btn, #add-violin-item-btn, #add-deposit-refund-btn, #add-makeup-conversion-btn, #add-payment-btn { font-size: 12px; margin: 8px 12px 16px 0; }
 
 
   .summary-box { margin: 0 0 24px auto; width: 430px; max-width: 100%; box-sizing: border-box; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; padding: 6px 18px; }
@@ -80,6 +82,7 @@
   .summary-box .sum-line + .sum-line { border-top: 1px solid #e5e7eb; }
   .summary-box .sum-course { border-bottom: 1px dashed #d4d4d8; color: #52525b; font-size: 14px; }
   .summary-box .sum-course + .sum-line { border-top: none; }
+  .summary-box .sum-course:has(+ #sum-other-line:not([style*="display: none"])) { border-bottom: none; padding-bottom: 0; }
   .summary-box .sum-paid { color: #15803d; font-weight: 700; font-size: 16px; }
   .summary-box .sum-due { color: #b45309; font-weight: 700; font-size: 16px; }
   .summary-box input.sum-label { flex: 1; min-width: 0; border: none; border-bottom: 1px dashed transparent; background: transparent; font: inherit; color: inherit; padding: 0; outline: none; }
@@ -339,9 +342,11 @@
     <button type="button" class="link no-print" id="add-violin-item-btn" style="display:none;" data-i18n="receipt.add_violin_item">+ Add violin item</button>
     <button type="button" class="link no-print" id="add-deposit-refund-btn" data-i18n="receipt.add_deposit_refund">− Deduct paid deposit</button>
     <button type="button" class="link no-print" id="add-makeup-conversion-btn" data-i18n="receipt.add_makeup_conversion">+ Add make-up conversion</button>
+    <button type="button" class="link no-print" id="add-payment-btn" data-i18n="receipt.add_payment">+ Payment received</button>
 
     <div class="summary-box" id="summary-box" style="display:none;">
       <div class="sum-line sum-course"><input type="text" class="sum-label" id="sum-label-course" value="Course Total (全期學費):" /><span id="sum-course">$0</span></div>
+      <div class="sum-line sum-course" id="sum-other-line" style="display:none;"><input type="text" class="sum-label" id="sum-label-other" value="Others (上期堂數轉換1:1):" /><span id="sum-other">$0</span></div>
       <div class="sum-line sum-paid"><input type="text" class="sum-label" id="sum-label-paid" value="Amount Paid (本次已付):" /><span id="sum-paid">$0</span></div>
       <div class="sum-line sum-due"><input type="text" class="sum-label" id="sum-label-due" value="Balance Due (尚欠餘額 / 首堂繳付):" /><span id="sum-due">$0</span></div>
     </div>
@@ -446,7 +451,7 @@
     return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString();
   }
 
-  function addItemRow({ description = "", unitPrice = "", qty = 1, scheduleLines = null, amountLine = false, amount = "", counted = false, color = "" } = {}) {
+  function addItemRow({ description = "", unitPrice = "", qty = 1, scheduleLines = null, amountLine = false, amount = "", counted = false, color = "", prevTerm = false } = {}) {
     const tbody = document.getElementById("item-rows");
     const tr = document.createElement("tr");
     const scheduleHtml = scheduleLines && scheduleLines.length
@@ -462,7 +467,7 @@
     // so a line that just states a figure never changes what is owed.
     if (amountLine) tr.dataset.amountLine = "1";
     tr.innerHTML = `
-      <td><textarea class="item-desc" rows="1"></textarea><div class="item-desc-print"></div><div class="color-picks no-print"><button type="button" class="color-dot green" data-color="green" title="${t("receipt.color_green")}"></button><button type="button" class="color-dot red" data-color="red" title="${t("receipt.color_red")}"></button></div>${scheduleHtml}</td>
+      <td><textarea class="item-desc" rows="1"></textarea><div class="item-desc-print"></div><div class="color-picks no-print"><button type="button" class="color-dot green" data-color="green" title="${t("receipt.color_green")}"></button><button type="button" class="color-dot red" data-color="red" title="${t("receipt.color_red")}"></button><label class="prev-term-toggle"><input type="checkbox" class="item-prev-term"${prevTerm ? " checked" : ""} />${t("receipt.prev_term")}</label></div>${scheduleHtml}</td>
       ${amountLine
         ? `<td class="num-cell"></td><td class="qty-cell"></td><td class="row-total"><input type="text" inputmode="decimal" class="item-amount" value="${esc(amount === "" ? "" : formatAmount(amount))}" placeholder="$" /><label class="count-toggle no-print"><input type="checkbox" class="item-count"${counted ? " checked" : ""} />${t("receipt.count_in_total")}</label></td>`
         : `<td class="num-cell"><input type="number" class="item-price" value="${unitPrice}" step="0.01" /></td>
@@ -505,25 +510,33 @@
     recalcTotals();
   }
 
+  let receivedAmount = 0; // set by the payment button, shown under Amount Paid
   function recalcTotals() {
-    let grandTotal = 0, charges = 0, paid = 0;
-    const take = (n) => { grandTotal += n; if (n >= 0) charges += n; else paid += -n; };
+    let grandTotal = 0, charges = 0, paid = 0, previous = 0;
+    const take = (n, tr) => {
+      grandTotal += n;
+      if (n < 0) paid += -n;
+      else if (tr.querySelector(".item-prev-term").checked) previous += n;
+      else charges += n;
+    };
     document.querySelectorAll("#item-rows tr").forEach(tr => {
       if (tr.dataset.amountLine) {
-        if (tr.querySelector(".item-count").checked) take(parseAmount(tr.querySelector(".item-amount").value) ?? 0);
+        if (tr.querySelector(".item-count").checked) take(parseAmount(tr.querySelector(".item-amount").value) ?? 0, tr);
         return;
       }
       const price = parseFloat(tr.querySelector(".item-price").value) || 0;
       const qty = parseFloat(tr.querySelector(".item-qty").value) || 0;
       const rowTotal = price * qty;
       tr.querySelector(".row-total").textContent = `$${rowTotal.toLocaleString()}`;
-      take(rowTotal);
+      take(rowTotal, tr);
     });
     document.getElementById("receipt-total").textContent = `$${grandTotal.toLocaleString()}`;
     const money = (n) => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString();
     document.getElementById("sum-course").textContent = money(charges);
-    document.getElementById("sum-paid").textContent = money(paid);
-    document.getElementById("sum-due").textContent = money(charges - paid);
+    document.getElementById("sum-other").textContent = money(previous);
+    document.getElementById("sum-other-line").style.display = previous ? "" : "none";
+    document.getElementById("sum-paid").textContent = money(paid + receivedAmount);
+    document.getElementById("sum-due").textContent = money(charges + previous - paid - receivedAmount);
   }
 
   // Width follows the text (an <input> has no auto-size of its own).
@@ -555,7 +568,7 @@
     recalcTotals();
   }
   summaryBtn.addEventListener("click", () => applySummaryMode(!summaryOn()));
-  const SUMMARY_LABEL_IDS = ["sum-label-course", "sum-label-paid", "sum-label-due"];
+  const SUMMARY_LABEL_IDS = ["sum-label-course", "sum-label-other", "sum-label-paid", "sum-label-due"];
 
   // Not a per-term charge — the button only appears when the student's own
   // profile (Packages page) says they need a violin, and stays a manual
@@ -590,10 +603,8 @@
   // to every student, not just violin rentals, so it's always visible.
   // Asks how much the deposit was (it is not always $200) and remembers the
   // last amount typed, so the usual figure is already filled in next time.
-  function askDepositAmount() {
+  function askAmount(message, initial, allowZero = false) {
     return new Promise((resolve) => {
-      let last = "200";
-      try { last = localStorage.getItem("ui:receipt.depositAmount") || "200"; } catch (e) {}
       const dlg = document.createElement("dialog");
       dlg.className = "confirm-dialog";
       dlg.innerHTML = `
@@ -603,11 +614,11 @@
           <button type="button" class="confirm-cancel"></button>
           <button type="button" class="confirm-ok primary"></button>
         </div>`;
-      dlg.querySelector(".confirm-message").textContent = t("receipt.deposit_prompt");
+      dlg.querySelector(".confirm-message").textContent = message;
       dlg.querySelector(".confirm-cancel").textContent = t("common.cancel");
       dlg.querySelector(".confirm-ok").textContent = t("common.confirm");
       const input = dlg.querySelector(".deposit-amount-input");
-      input.value = last;
+      input.value = initial;
       document.body.appendChild(dlg);
       dlg.showModal();
       input.select();
@@ -618,8 +629,7 @@
       }
       function submit() {
         const n = parseAmount(input.value);
-        if (n === null || !(Math.abs(n) > 0)) { input.focus(); input.select(); return; }
-        try { localStorage.setItem("ui:receipt.depositAmount", String(Math.abs(n))); } catch (e) {}
+        if (n === null || !(Math.abs(n) > 0 || (allowZero && n === 0))) { input.focus(); input.select(); return; }
         done(Math.abs(n));
       }
       dlg.querySelector(".confirm-ok").addEventListener("click", submit);
@@ -629,16 +639,31 @@
     });
   }
   document.getElementById("add-deposit-refund-btn").addEventListener("click", async () => {
-    const amount = await askDepositAmount();
+    let last = "200";
+    try { last = localStorage.getItem("ui:receipt.depositAmount") || "200"; } catch (e) {}
+    const amount = await askAmount(t("receipt.deposit_prompt"), last);
     if (amount === null) return;
+    try { localStorage.setItem("ui:receipt.depositAmount", String(amount)); } catch (e) {}
     addItemRow({ description: "Deposit (Previously Paid)", unitPrice: -amount, qty: 1 });
+  });
+
+  // Money received now goes straight into Amount Paid in the summary box —
+  // no line in the table. Enter 0 to clear it.
+  function setReceived(amount) { receivedAmount = amount; recalcTotals(); }
+  document.getElementById("add-payment-btn").addEventListener("click", async () => {
+    const due = parseAmount(document.getElementById("sum-due").textContent) ?? 0;
+    const suggested = receivedAmount || (due > 0 ? due : "");
+    const amount = await askAmount(t("receipt.payment_prompt"), String(suggested), true);
+    if (amount === null) return;
+    setReceived(amount);
+    if (!summaryOn()) applySummaryMode(true);
   });
 
   // Same idea as the deposit shortcut — a standing paid service (turning
   // two missed group make-ups into one private make-up lesson), not tied
   // to any student's violin status, so it's always visible too.
   document.getElementById("add-makeup-conversion-btn").addEventListener("click", () => {
-    addItemRow({ description: "Conversion of 2 Group Make-up classes to 1 Private Make-up class", unitPrice: 100, qty: 1 });
+    addItemRow({ description: "Conversion of 2 Group Make-up classes to 1 Private Make-up class", unitPrice: 100, qty: 1, prevTerm: true });
   });
 
   // ---------- Student + term pickers (auto-fill convenience) ----------
@@ -715,6 +740,7 @@
 
   async function selectStudent(studentId) {
     studentSelect.value = studentId;
+    setReceived(0);
     const student = studentsCache.find(s => s.id === studentId);
     studentDisplay.value = groupStudentLabel(student);
     closeStudentPanel();
@@ -804,6 +830,7 @@
     }
 
     document.getElementById("item-rows").innerHTML = "";
+    receivedAmount = 0;
     addItemRow({ description, unitPrice: pkg.effectivePrice, qty: 1, scheduleLines });
   });
 
@@ -1223,16 +1250,20 @@
     const lbl = (id) => document.getElementById(id).value.trim();
     return {
       course: { label: lbl("sum-label-course"), value: document.getElementById("sum-course").textContent },
+      other: document.getElementById("sum-other-line").style.display === "none"
+        ? null : { label: lbl("sum-label-other"), value: document.getElementById("sum-other").textContent },
       paid: { label: lbl("sum-label-paid"), value: document.getElementById("sum-paid").textContent },
       due: { label: lbl("sum-label-due"), value: document.getElementById("sum-due").textContent },
     };
   }
-  const SUMMARY_BOX_H = 96;
+  const SUMMARY_BOX_H = 96, SUMMARY_OTHER_H = 20;
+  const summaryHeight = (sm) => SUMMARY_BOX_H + (sm.other ? SUMMARY_OTHER_H : 0);
   function drawSummaryBox(doc, y, sm) {
     const w = 370, x = PDF.MARGIN + PDF.CONTENT_W - w, padX = 16;
+    const boxH = summaryHeight(sm), extra = boxH - SUMMARY_BOX_H;
     doc.setFillColor(...PDF_COLORS.sumBg);
     doc.setDrawColor(...PDF_COLORS.sumBorder);
-    doc.roundedRect(x, y, w, SUMMARY_BOX_H, 9, 9, "FD");
+    doc.roundedRect(x, y, w, boxH, 9, 9, "FD");
 
     const row = (cy, item, { bold, size, color }) => {
       doc.setFont(CJK_FONT_NAME, bold ? "bold" : "normal");
@@ -1242,15 +1273,16 @@
       doc.text(item.value, x + w - padX, cy, { align: "right" });
     };
     row(y + 26, sm.course, { bold: false, size: 10.5, color: PDF_COLORS.sumMute });
+    if (sm.other) row(y + 44, sm.other, { bold: false, size: 10.5, color: PDF_COLORS.sumMute });
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([2, 2], 0);
     doc.setDrawColor(212, 212, 216);
-    doc.line(x + padX, y + 36, x + w - padX, y + 36);
+    doc.line(x + padX, y + extra + 36, x + w - padX, y + extra + 36);
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
-    row(y + 58, sm.paid, { bold: true, size: 12, color: PDF_COLORS.green });
+    row(y + extra + 58, sm.paid, { bold: true, size: 12, color: PDF_COLORS.green });
     doc.setDrawColor(...PDF_COLORS.sumBorder);
-    doc.line(x + padX, y + 66, x + w - padX, y + 66);
-    row(y + 86, sm.due, { bold: true, size: 12, color: PDF_COLORS.sumDue });
-    return y + SUMMARY_BOX_H + 32;
+    doc.line(x + padX, y + extra + 66, x + w - padX, y + extra + 66);
+    row(y + extra + 86, sm.due, { bold: true, size: 12, color: PDF_COLORS.sumDue });
+    return y + boxH + 32;
   }
 
   function drawTotalRow(doc, y, total, label = "TOTAL") {
@@ -1326,7 +1358,7 @@
 
     const grandTotal = items.reduce((sum, it) => sum + it.total, 0);
     const summary = collectSummary();
-    if (y + (summary ? SUMMARY_BOX_H : 26) + 130 > PDF.BOTTOM_LIMIT) {
+    if (y + (summary ? summaryHeight(summary) : 26) + 130 > PDF.BOTTOM_LIMIT) {
       doc.addPage();
       y = 40;
     }

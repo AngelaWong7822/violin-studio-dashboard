@@ -2781,7 +2781,7 @@
   // still continuing. Untick someone and their current enrollment gets
   // withdrawn instead of silently rolling into the new term.
   const classExtendDialog = document.getElementById("class-extend-dialog");
-  const EXTEND_CANDIDATE_COUNT = 12; // buffer beyond 8, so unticking a holiday or two still leaves enough to pick from
+  const EXTEND_CANDIDATE_COUNT = 14; // buffer beyond 8, so unticking holidays still leaves enough to pick from
 
   function updateExtendDateNote() {
     const checked = document.querySelectorAll(".extend-date-checkbox:checked").length;
