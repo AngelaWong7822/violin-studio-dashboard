@@ -64,6 +64,10 @@
   .item-schedule .schedule-line .struck { text-decoration: line-through; color: #a89b8a; }
 
   .conversion-option { display: block; width: 100%; text-align: left; white-space: pre-line; margin: 0 0 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+  #makeup-due { margin-bottom: 10px; } #makeup-due-list { max-height: 128px; overflow-y: auto; }
+  #receipt-controls label.mk-item { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 6px; padding: 7px 8px; border: 1px solid #fed7aa; border-radius: 10px; background: #fff; font-size: 12px; color: #3f3f46; letter-spacing: 0; cursor: pointer; }
+  #receipt-controls .mk-item input { width: auto; margin: 2px 0 0; }
+  .mk-item small { display: block; font-size: 11px; color: #71717a; }
   .color-picks { display: flex; gap: 6px; margin-top: 3px; align-items: center; }
   .prev-term-toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 11px; font-weight: 400; color: #71717a; cursor: pointer; }
   .prev-term-toggle input { width: auto; margin: 0; }
@@ -75,7 +79,24 @@
   #item-rows tr.color-red textarea.item-desc, #item-rows tr.color-red .item-desc-print, #item-rows tr.color-red input, #item-rows tr.color-red .row-total { color: #b91c1c !important; }
   .count-toggle { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: #9a3412; margin-top: 3px; white-space: nowrap; cursor: pointer; }
   #item-table .row-total input.item-amount { width: 100%; min-width: 66px; box-sizing: border-box; text-align: center; font: inherit; }
-  #add-item-btn, #add-text-line-btn, #add-summary-btn, #add-violin-item-btn, #add-deposit-refund-btn, #add-makeup-conversion-btn, #add-payment-btn { font-size: 12px; margin: 8px 12px 16px 0; }
+  .step-title { font-size: 13px; font-weight: 700; color: #7c2d12; margin: 0 0 8px; }
+  .step-title ~ .step-title { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #fdba74; }
+  .action-title { font-size: 12px; font-weight: 700; color: #9a3412; margin: 0 0 8px; }
+  .action-title ~ .action-title { margin-top: 10px; }
+  .action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .action-panel button.action-btn { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 7px 8px; text-align: left; background: #fff; color: #3f3f46; border: 1px solid #fed7aa; border-radius: 12px; box-shadow: none; cursor: pointer; }
+  .action-panel button.action-btn:hover { border-color: #fb923c; background: #fffbf5; }
+  .action-panel button.action-btn.is-pay { background: #f0fdf4; border-color: #bbf7d0; }
+  .action-panel button.action-btn.is-pay:hover { border-color: #4ade80; }
+  .ab-icon { font-size: 15px; flex: none; }
+  .ab-text { flex: 1; min-width: 0; }
+  .ab-title { display: block; font-size: 12px; font-weight: 700; line-height: 1.35; }
+  .ab-hint { display: none; } /* shown as a tooltip on hover instead */
+  .action-panel > button.action-btn { margin-top: 10px; }
+  .ab-switch { flex: none; position: relative; width: 36px; height: 20px; border-radius: 10px; background: #d4d4d8; transition: background .15s; }
+  .ab-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .action-btn[aria-pressed="true"] .ab-switch { background: #16a34a; }
+  .action-btn[aria-pressed="true"] .ab-switch::after { left: 18px; }
 
 
   .summary-box { margin: 0 0 24px auto; width: 430px; max-width: 100%; box-sizing: border-box; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; padding: 6px 18px; }
@@ -164,6 +185,23 @@
      properties. Scoping to screen media removes that conflict at the
      source, instead of restating every affected property back to its
      desktop value inside @media print to win the fight one by one. */
+  #receipt-controls button.primary { width: 100%; }
+  /* Wide screens: everything you operate sits in a column beside the paper, so
+     the preview looks like what prints. Screen only — printing and the PDF are
+     unaffected. */
+  @media screen and (min-width: 900px) {
+    main { display: grid; grid-template-columns: minmax(0, 560px) 280px; column-gap: 18px; justify-content: center; align-items: start; }
+    main > #receipt-sheet { grid-column: 1; grid-row: 1; width: 100%; box-sizing: border-box; }
+    main > #receipt-controls { grid-column: 2; grid-row: 1; width: 100%; box-sizing: border-box; margin: 0; }
+    #receipt-controls .control-row { flex-direction: column; align-items: stretch; }
+    #receipt-controls .field-label-wrap, #receipt-controls select, #receipt-controls .combo { min-width: 0; width: 100%; }
+  }
+  /* Only pinned when the whole column fits on screen, otherwise its bottom
+     would be out of reach. */
+  @media screen and (min-width: 900px) and (min-height: 660px) {
+    main > #receipt-controls { position: sticky; top: calc(var(--topnav-h, 60px) + 12px); }
+  }
+
   @media screen and (max-width: 600px) {
     #receipt-sheet { padding: 20px 16px; }
     /* ISSUED TO / DATE stack instead of sitting side by side, which left
@@ -283,6 +321,7 @@
 </header>
 <main>
   <div class="card no-print" id="receipt-controls">
+    <div class="step-title" data-i18n="receipt.step_pick">① Choose the student</div>
     <div class="control-row">
       <div class="field-label-wrap">
         <label for="receipt-student-display"><span data-i18n="receipt.pick_student">Student</span></label>
@@ -299,11 +338,34 @@
         <label for="receipt-package-select"><span data-i18n="receipt.pick_package">Term</span></label>
         <select id="receipt-package-select" disabled><option value="" data-i18n="receipt.select_package_placeholder">Select a term</option></select>
       </div>
-      <button type="button" class="primary" id="save-pdf-btn" data-i18n="receipt.save_pdf">Save as PDF</button>
     </div>
+
+    <div class="step-title" data-i18n="receipt.step_edit">② Adjust the receipt</div>
+    <div class="action-panel">
+      <div id="makeup-due" style="display:none;">
+        <div class="action-title" data-i18n="receipt.makeup_due">Make-up fees to collect</div>
+        <div id="makeup-due-list"></div>
+      </div>
+      <div class="action-title" data-i18n="receipt.group_charges">Add a charge</div>
+      <div class="action-grid">
+        <button type="button" class="action-btn" id="add-item-btn"><span class="ab-icon">➕</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_item">New item</span><span class="ab-hint" data-i18n="receipt.hint_item">With unit price and quantity</span></span></button>
+        <button type="button" class="action-btn" id="add-text-line-btn"><span class="ab-icon">💵</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_amount">Amount only</span><span class="ab-hint" data-i18n="receipt.hint_amount">A description and one figure</span></span></button>
+        <button type="button" class="action-btn" id="add-makeup-conversion-btn"><span class="ab-icon">🔁</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_conversion">Make-up to private</span><span class="ab-hint" data-i18n="receipt.hint_conversion">Charge for last term's lessons</span></span></button>
+        <button type="button" class="action-btn" id="add-violin-item-btn" style="display:none;"><span class="ab-icon">🎻</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_violin">Violin</span><span class="ab-hint" data-i18n="receipt.hint_violin">Purchase or rental</span></span></button>
+      </div>
+      <div class="action-title" data-i18n="receipt.group_paid">Money already received</div>
+      <div class="action-grid">
+        <button type="button" class="action-btn is-pay" id="add-payment-btn"><span class="ab-icon">✅</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_payment">Received today</span><span class="ab-hint" data-i18n="receipt.hint_payment">Goes into Amount Paid</span></span></button>
+        <button type="button" class="action-btn" id="add-deposit-refund-btn"><span class="ab-icon">↩️</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_deposit">Deposit</span><span class="ab-hint" data-i18n="receipt.hint_deposit">Already collected earlier</span></span></button>
+      </div>
+      <button type="button" class="action-btn" id="add-summary-btn" aria-pressed="false"><span class="ab-icon">🧾</span><span class="ab-text"><span class="ab-title" data-i18n="receipt.btn_summary">Payment summary</span><span class="ab-hint" data-i18n="receipt.hint_summary">Course total, paid and balance due</span></span><span class="ab-switch"></span></button>
+    </div>
+
+    <div class="step-title" data-i18n="receipt.step_pdf">③ Download</div>
+    <button type="button" class="primary" id="save-pdf-btn" data-i18n="receipt.save_pdf">Save as PDF</button>
   </div>
 
-  <div id="receipt-sheet">
+    <div id="receipt-sheet">
     <div class="logo-row"><img src="logo.png" alt="" /></div>
     <div class="studio-title">TOM'S VIOLIN STUDIO</div>
 
@@ -337,14 +399,6 @@
       </thead>
       <tbody id="item-rows"></tbody>
     </table>
-    <button type="button" class="link no-print" id="add-item-btn" data-i18n="receipt.add_item">+ Add item</button>
-    <button type="button" class="link no-print" id="add-text-line-btn" data-i18n="receipt.add_text_line">+ Add text line</button>
-    <button type="button" class="link no-print" id="add-summary-btn" data-i18n="receipt.add_summary">+ Add payment summary</button>
-    <button type="button" class="link no-print" id="add-violin-item-btn" style="display:none;" data-i18n="receipt.add_violin_item">+ Add violin item</button>
-    <button type="button" class="link no-print" id="add-deposit-refund-btn" data-i18n="receipt.add_deposit_refund">− Deduct paid deposit</button>
-    <button type="button" class="link no-print" id="add-makeup-conversion-btn" data-i18n="receipt.add_makeup_conversion">+ Add make-up conversion</button>
-    <button type="button" class="link no-print" id="add-payment-btn" data-i18n="receipt.add_payment">+ Payment received</button>
-
     <div class="summary-box" id="summary-box" style="display:none;">
       <div class="sum-line sum-course"><input type="text" class="sum-label" id="sum-label-course" value="Course Total (全期學費):" /><span id="sum-course">$0</span></div>
       <div class="sum-line sum-course" id="sum-other-line" style="display:none;"><input type="text" class="sum-label" id="sum-label-other" value="Others (小組堂轉私人堂):" /><span id="sum-other">$0</span></div>
@@ -509,6 +563,7 @@
     if (amountEl) amountEl.addEventListener("blur", () => { amountEl.value = formatAmount(amountEl.value); });
     tr.querySelector(".remove-item-btn").addEventListener("click", () => { tr.remove(); recalcTotals(); });
     recalcTotals();
+    return tr;
   }
 
   let receivedAmount = 0; // set by the payment button, shown under Amount Paid
@@ -538,6 +593,7 @@
     document.getElementById("sum-other-line").style.display = previous ? "" : "none";
     document.getElementById("sum-paid").textContent = money(paid + receivedAmount);
     document.getElementById("sum-due").textContent = money(charges + previous - paid - receivedAmount);
+    syncMakeupTicks();
   }
 
   // Width follows the text (an <input> has no auto-size of its own).
@@ -559,13 +615,21 @@
   // three figures in step with the lines above — charges are the positive
   // lines, Amount Paid is the negative ones (e.g. a deducted deposit), and
   // Balance Due is what is left, i.e. the receipt total.
+  // The top menu is sticky and can wrap to two lines, so the side column needs
+  // its real height to stick just below it.
+  const topnavEl = document.querySelector("header.topnav");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--topnav-h", `${topnavEl.offsetHeight}px`)).observe(topnavEl);
+
+  document.querySelectorAll(".action-btn").forEach(btn =>
+    btn.addEventListener("mouseenter", () => { btn.title = btn.querySelector(".ab-hint").textContent; }));
+
   const summaryBoxEl = document.getElementById("summary-box");
   const summaryBtn = document.getElementById("add-summary-btn");
   function summaryOn() { return summaryBoxEl.style.display !== "none"; }
   function applySummaryMode(on) {
     summaryBoxEl.style.display = on ? "" : "none";
     document.querySelector(".total-row").style.display = on ? "none" : "";
-    summaryBtn.textContent = t(on ? "receipt.remove_summary" : "receipt.add_summary");
+    summaryBtn.setAttribute("aria-pressed", String(on));
     recalcTotals();
   }
   summaryBtn.addEventListener("click", () => applySummaryMode(!summaryOn()));
@@ -796,6 +860,10 @@
     // would carry the terms page even when this one has nothing to do
     // with a violin purchase.
     showTermsPage = false;
+    // the previous student's make-up lines must not stay on this receipt
+    document.querySelectorAll("#item-rows tr[data-makeup-id]").forEach(tr => tr.remove());
+    recalcTotals();
+    loadMakeupDue(studentId);
     if (!studentId) return;
 
     const { data: pkgs } = await supabaseClient
@@ -870,8 +938,131 @@
 
     document.getElementById("item-rows").innerHTML = "";
     receivedAmount = 0;
-    addItemRow({ description, unitPrice: pkg.effectivePrice, qty: 1, scheduleLines });
+    const termRow = addItemRow({ description, unitPrice: pkg.effectivePrice, qty: 1, scheduleLines });
+    termRow.dataset.packageId = pkg.id;
+    termRow.dataset.studentId = studentSelect.value;
   });
+
+  // ---------- Make-up fees still to be collected ----------
+  // Leaves marked 特別補堂處理 already carry the private lesson's date, time and
+  // fee, so ticking one here writes the receipt line instead of retyping it.
+  const makeupDueEl = document.getElementById("makeup-due");
+  const makeupDueList = document.getElementById("makeup-due-list");
+  let makeupDue = [];
+
+  const shortDay = (d) => d.getDate() + " " + d.toLocaleDateString("en-US", { month: "short" });
+  function shortTime(date, time) {
+    return new Date(date + "T" + time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "").toLowerCase();
+  }
+  function makeupLineText(m) {
+    const head = m.date
+      ? "Private class on " + shortDay(new Date(m.date + "T00:00:00")) + (m.time ? ", " + shortTime(m.date, m.time) : "")
+      : "Private make-up class";
+    const dates = m.leaves.map(shortDay).join(" & ");
+    return head + "\n(in place of group class" + (m.leaves.length > 1 ? "es" : "") + " on " + dates + ")";
+  }
+
+  async function loadMakeupDue(studentId) {
+    makeupDue = [];
+    renderMakeupDue();
+    if (!studentId) return;
+    const { data, error } = await supabaseClient
+      .from("attendance")
+      .select("id, make_up_date, make_up_time, make_up_extra_fee, make_up_extra_fee_paid, combined_into_attendance_id, appointments!attendance_appointment_id_fkey(scheduled_start)")
+      .eq("student_id", studentId).eq("make_up_status", "combined_with_private");
+    if (error) { showToast("Load failed: " + error.message, "error"); return; }
+    if (studentSelect.value !== studentId) return; // another student picked meanwhile
+    const rows = data ?? [];
+    makeupDue = rows
+      .filter(r => !r.combined_into_attendance_id && Number(r.make_up_extra_fee) > 0 && !r.make_up_extra_fee_paid)
+      .map(r => ({
+        id: r.id, date: r.make_up_date, time: r.make_up_time, fee: Number(r.make_up_extra_fee),
+        leaves: [r, ...rows.filter(x => x.combined_into_attendance_id === r.id)]
+          .map(x => x.appointments?.scheduled_start).filter(Boolean)
+          .map(s => new Date(s)).sort((a, b) => a - b),
+      }))
+      .sort((a, b) => (a.leaves[0] ?? 0) - (b.leaves[0] ?? 0));
+    renderMakeupDue();
+  }
+
+  const makeupRow = (id) => document.querySelector('#item-rows tr[data-makeup-id="' + id + '"]');
+  function syncMakeupTicks() {
+    makeupDueList.querySelectorAll("input").forEach(cb => { cb.checked = !!makeupRow(cb.dataset.id); });
+  }
+
+  function renderMakeupDue() {
+    makeupDueEl.style.display = makeupDue.length ? "" : "none";
+    makeupDueList.innerHTML = makeupDue.map(m => {
+      const when = m.date ? shortDay(new Date(m.date + "T00:00:00")) + (m.time ? " " + shortTime(m.date, m.time) : "") : "—";
+      return '<label class="mk-item"><input type="checkbox" data-id="' + m.id + '" /><span><b>' + when + ' · $' + m.fee.toLocaleString() +
+        '</b><small>' + esc(tf("receipt.makeup_for", { dates: m.leaves.map(shortDay).join(" & ") })) + '</small></span></label>';
+    }).join("");
+    makeupDueList.querySelectorAll("input").forEach(cb => cb.addEventListener("change", () => {
+      const m = makeupDue.find(x => x.id === cb.dataset.id);
+      if (!cb.checked) { makeupRow(m.id)?.remove(); recalcTotals(); return; }
+      // "previous term" unless the missed lesson belongs to the term being billed
+      const pkg = JSON.parse(packageSelect.dataset.pkgs || "[]").find(p => p.id === packageSelect.value);
+      const prevTerm = !pkg || !m.leaves.length || m.leaves[0] < new Date(pkg.start_date);
+      const tr = addItemRow({ description: makeupLineText(m), unitPrice: m.fee, qty: 1, prevTerm });
+      tr.dataset.makeupId = m.id;
+      recalcTotals();
+    }));
+    syncMakeupTicks();
+  }
+
+  // ---------- Record the payment after the PDF is made ----------
+  // Only when "今次收款" covers everything owed: a part payment can't be split
+  // between lessons here, so that stays a manual tick in the Payments section.
+  async function offerToRecordPayment() {
+    const studentId = studentSelect.value;
+    if (!studentId || !summaryOn() || receivedAmount <= 0) return;
+    if ((parseAmount(document.getElementById("sum-due").textContent) ?? 0) > 0) {
+      showToast(t("receipt.record_partial"), "default", 5000);
+      return;
+    }
+
+    const termRow = document.querySelector('#item-rows tr[data-package-id][data-student-id="' + studentId + '"]');
+    const pkg = termRow && JSON.parse(packageSelect.dataset.pkgs || "[]").find(p => p.id === termRow.dataset.packageId);
+    let unpaid = [];
+    if (pkg) {
+      const appts = await getPackageLessonAppointments(pkg.class_id, pkg.start_date, pkg.total_lessons);
+      if (appts.length) {
+        const { data, error } = await supabaseClient.from("attendance").select("id, appointment_id, paid")
+          .eq("student_id", studentId).in("appointment_id", appts.map(a => a.id));
+        if (error) { showToast("Load failed: " + error.message, "error"); return; }
+        unpaid = appts.map(a => ({ apptId: a.id, row: (data ?? []).find(r => r.appointment_id === a.id) }))
+          .filter(x => !x.row?.paid);
+      }
+    }
+    const feeIds = makeupDue.filter(m => makeupRow(m.id)).map(m => m.id);
+    if (!unpaid.length && !feeIds.length) return;
+
+    const items = [];
+    if (unpaid.length) items.push(tf("receipt.record_term", { name: pkg.classes?.name ?? "", n: unpaid.length }));
+    if (feeIds.length) items.push(tf("receipt.record_makeup", { n: feeIds.length }));
+    const who = document.getElementById("receipt-issued-to").value.trim();
+    if (!(await showConfirm(tf("receipt.record_confirm", { name: who, items: items.join("\n") }), { danger: false }))) return;
+
+    const failed = (error) => { if (error) showToast("Update failed: " + error.message, "error"); return !!error; };
+    const existing = unpaid.filter(x => x.row).map(x => x.row.id);
+    const missing = unpaid.filter(x => !x.row).map(x => ({ appointment_id: x.apptId, student_id: studentId, paid: true }));
+    if (existing.length && failed((await supabaseClient.from("attendance").update({ paid: true }).in("id", existing)).error)) return;
+    if (missing.length && failed((await supabaseClient.from("attendance").insert(missing)).error)) return;
+    if (feeIds.length && failed((await supabaseClient.from("attendance").update({ make_up_extra_fee_paid: true }).in("id", feeIds)).error)) return;
+    // same date stamp the Payments section leaves, only if the note is empty
+    if (unpaid.length) {
+      const { data: noteRow } = await supabaseClient.from("packages").select("payment_note").eq("id", pkg.id).maybeSingle();
+      if (noteRow && !(noteRow.payment_note ?? "").trim()) {
+        const now = new Date();
+        const stamp = (now.getMonth() + 1) + "/" + now.getDate() + " " + t("payments.note_paid_stamp");
+        failed((await supabaseClient.from("packages").update({ payment_note: stamp }).eq("id", pkg.id)).error);
+      }
+    }
+    showToast(t("receipt.record_done"), "success");
+    // keep the ticked lines on the receipt; only the list forgets what is paid
+    makeupDue = makeupDue.filter(m => !feeIds.includes(m.id));
+    renderMakeupDue();
+  }
 
   // ---------- Native PDF generation ----------
   // Draws the receipt directly with jsPDF's own text/shape/image APIs
@@ -1465,6 +1656,7 @@
       if (showTermsPage) buildTermsPage(doc, { logo });
 
       doc.save(filename);
+      await offerToRecordPayment();
     } catch (err) {
       showToast("Save failed: " + err.message, "error");
     } finally {
