@@ -63,6 +63,7 @@
   .item-schedule .schedule-line { font-size: 12px; line-height: 1.6; word-break: break-word; }
   .item-schedule .schedule-line .struck { text-decoration: line-through; color: #a89b8a; }
 
+  .conversion-option { display: block; width: 100%; text-align: left; white-space: pre-line; margin: 0 0 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
   .color-picks { display: flex; gap: 6px; margin-top: 3px; align-items: center; }
   .prev-term-toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 11px; font-weight: 400; color: #71717a; cursor: pointer; }
   .prev-term-toggle input { width: auto; margin: 0; }
@@ -346,9 +347,9 @@
 
     <div class="summary-box" id="summary-box" style="display:none;">
       <div class="sum-line sum-course"><input type="text" class="sum-label" id="sum-label-course" value="Course Total (全期學費):" /><span id="sum-course">$0</span></div>
-      <div class="sum-line sum-course" id="sum-other-line" style="display:none;"><input type="text" class="sum-label" id="sum-label-other" value="Others (上期堂數轉換1:1):" /><span id="sum-other">$0</span></div>
-      <div class="sum-line sum-paid"><input type="text" class="sum-label" id="sum-label-paid" value="Amount Paid (本次已付):" /><span id="sum-paid">$0</span></div>
-      <div class="sum-line sum-due"><input type="text" class="sum-label" id="sum-label-due" value="Balance Due (尚欠餘額 / 首堂繳付):" /><span id="sum-due">$0</span></div>
+      <div class="sum-line sum-course" id="sum-other-line" style="display:none;"><input type="text" class="sum-label" id="sum-label-other" value="Others (小組堂轉私人堂):" /><span id="sum-other">$0</span></div>
+      <div class="sum-line sum-paid"><input type="text" class="sum-label" id="sum-label-paid" value="Amount Paid (已付):" /><span id="sum-paid">$0</span></div>
+      <div class="sum-line sum-due"><input type="text" class="sum-label" id="sum-label-due" value="Balance Due (尚欠餘額):" /><span id="sum-due">$0</span></div>
     </div>
 
     <div class="total-row">
@@ -662,8 +663,46 @@
   // Same idea as the deposit shortcut — a standing paid service (turning
   // two missed group make-ups into one private make-up lesson), not tied
   // to any student's violin status, so it's always visible too.
-  document.getElementById("add-makeup-conversion-btn").addEventListener("click", () => {
-    addItemRow({ description: "Conversion of 2 Group Make-up classes to 1 Private Make-up class", unitPrice: 100, qty: 1, prevTerm: true });
+  // Wordings to pick from. [date] / [time] are left obviously blank so an
+  // unfilled one can't pass for a real date on a receipt.
+  const CONVERSION_TEXTS = [
+    { description: "Conversion of 2 Group Make-up classes to 1 Private Make-up class", unitPrice: 100 },
+    { description: "Private class on [date], [time]\n(in place of group class on [date])", unitPrice: 350 },
+  ];
+  function pickConversion() {
+    return new Promise((resolve) => {
+      const dlg = document.createElement("dialog");
+      dlg.className = "confirm-dialog";
+      dlg.innerHTML = `
+        <p class="confirm-message"></p>
+        ${CONVERSION_TEXTS.map((c, i) => `<button type="button" class="conversion-option" data-i="${i}"></button>`).join("")}
+        <div class="confirm-actions"><button type="button" class="confirm-cancel"></button></div>`;
+      dlg.querySelector(".confirm-message").textContent = t("receipt.conversion_pick");
+      dlg.querySelector(".confirm-cancel").textContent = t("common.cancel");
+      function done(v) {
+        dlg.close();
+        dlg.remove();
+        resolve(v);
+      }
+      dlg.querySelectorAll(".conversion-option").forEach(b => {
+        const c = CONVERSION_TEXTS[b.dataset.i];
+        b.textContent = `${c.description}  ($${c.unitPrice})`;
+        b.addEventListener("click", () => done(c));
+      });
+      dlg.querySelector(".confirm-cancel").addEventListener("click", () => done(null));
+      dlg.addEventListener("cancel", () => done(null)); // Esc
+      document.body.appendChild(dlg);
+      dlg.showModal();
+    });
+  }
+  document.getElementById("add-makeup-conversion-btn").addEventListener("click", async () => {
+    const picked = await pickConversion();
+    if (!picked) return;
+    addItemRow({ description: picked.description, unitPrice: picked.unitPrice, qty: 1, prevTerm: true });
+    // ready to type over the first blank
+    const desc = document.querySelector("#item-rows tr:last-child .item-desc");
+    const at = desc.value.indexOf("[date]");
+    if (at >= 0) { desc.focus(); desc.setSelectionRange(at, at + "[date]".length); }
   });
 
   // ---------- Student + term pickers (auto-fill convenience) ----------
