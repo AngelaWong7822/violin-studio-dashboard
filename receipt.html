@@ -1331,6 +1331,7 @@
     doc.setFontSize(9);
     doc.setTextColor(...PDF_COLORS.sigText);
     drawTrackedText(doc, "Signature", sigCenterX, sigY + 12, { align: "center", spacing: 1 });
+    return Math.max(sigY + 14, y + 48); // lowest point drawn
   }
 
   function buildReceiptPage(doc, images) {
@@ -1347,25 +1348,27 @@
 
     const items = collectReceiptItems();
     items.forEach(item => {
-      const measured = measureItemRow(doc, item);
-      if (y + measured.height > PDF.BOTTOM_LIMIT) {
-        doc.addPage();
-        y = 40;
-        y = drawTableHeader(doc, y);
-      }
-      y = drawItemRow(doc, y, item, measured);
+      y = drawItemRow(doc, y, item, measureItemRow(doc, item));
     });
 
     const grandTotal = items.reduce((sum, it) => sum + it.total, 0);
     const summary = collectSummary();
-    if (y + (summary ? summaryHeight(summary) : 26) + 130 > PDF.BOTTOM_LIMIT) {
-      doc.addPage();
-      y = 40;
-    }
     y = summary
       ? drawSummaryBox(doc, y, summary)
       : drawTotalRow(doc, y, grandTotal, document.getElementById("receipt-total-label").value.trim() || "TOTAL");
-    drawFooter(doc, y + 20, images.stamp, images.signature);
+    fitOnOnePage(doc, drawFooter(doc, y + 20, images.stamp, images.signature));
+  }
+
+  // The receipt is always one page. It is drawn top to bottom without page
+  // breaks; if that runs past the sheet, the whole page is shrunk evenly
+  // (centred, top edge kept) so nothing is split off or cut.
+  function fitOnOnePage(doc, bottom) {
+    const scale = Math.min(1, (PDF.PAGE_H - 24) / bottom);
+    if (scale === 1) return;
+    const n = (v) => v.toFixed(4);
+    const ops = doc.internal.pages[1];
+    ops.unshift(`q ${n(scale)} 0 0 ${n(scale)} ${n((1 - scale) * PDF.PAGE_W / 2)} ${n((1 - scale) * PDF.PAGE_H)} cm`);
+    ops.push("Q");
   }
 
   function drawTermsList(doc, y, heading, clauses) {
